@@ -1,7 +1,10 @@
 const PosterModel = require("../models/website_poster");
+const FootwearModel = require("../models/footwear");
+const OrderModel = require("../models/order");
 const { MAX_POSTERS, POSTER_LINK_TYPES } = require("../../utils/website_config");
 const { isHttpUrl, badRequest } = require("../../utils/website_fields");
 const { cleanText } = require("../../utils/validation");
+const { fileKey, deleteFiles } = require("../../utils/uploadthing");
 
 const ORDER = { position: 1, _id: 1 };
 
@@ -65,6 +68,30 @@ function editableFields(body) {
   return out;
 }
 
+// True if another poster, a product or an order still shows this file.
+async function isFileUsed(key) {
+  const url = new RegExp(key.replace(/\./g, "\\."));
+  const used = await Promise.all([
+    PosterModel.exists({ $or: [{ image: url }, { phone_image: url }] }),
+    FootwearModel.exists({ $or: [{ images: url }, { newImages: url }, { "website_media.url": url }] }),
+    OrderModel.exists({ "items.image": url }),
+  ]);
+  return used.some(Boolean);
+}
+
+// Deletes images a poster no longer uses from UploadThing. Call it after the poster
+// is saved or deleted. A failure is only logged: the poster change itself is done.
+async function deleteUnusedImages(urls) {
+  try {
+    const keys = [...new Set(urls.map(fileKey).filter(Boolean))];
+    const unused = [];
+    for (const key of keys) if (!(await isFileUsed(key))) unused.push(key);
+    if (unused.length) await deleteFiles(unused);
+  } catch (err) {
+    console.error("Poster images were not deleted from UploadThing", urls, err);
+  }
+}
+
 async function listPosters({ activeOnly = false } = {}) {
   const posters = await PosterModel.find(activeOnly ? { active: true } : {}).sort(ORDER).lean();
   return posters.map(toJson);
@@ -88,13 +115,19 @@ async function addPoster(body = {}) {
 }
 
 async function updatePoster(id, body = {}) {
-  const poster = await PosterModel.findByIdAndUpdate(checkId(id), { $set: editableFields(body) }, { returnDocument: "after" });
-  if (!poster) throw notFound();
-  return toJson(poster);
+  const changes = editableFields(body);
+  const before = await PosterModel.findByIdAndUpdate(checkId(id), { $set: changes }, { returnDocument: "before" }).lean();
+  if (!before) throw notFound();
+  if ("phone_image" in changes && before.phone_image !== changes.phone_image) {
+    await deleteUnusedImages([before.phone_image]);
+  }
+  return toJson({ ...before, ...changes });
 }
 
 async function deletePoster(id) {
-  if (!(await PosterModel.findByIdAndDelete(checkId(id)))) throw notFound();
+  const poster = await PosterModel.findByIdAndDelete(checkId(id)).lean();
+  if (!poster) throw notFound();
+  await deleteUnusedImages([poster.image, poster.phone_image]);
 }
 
 // ids: every poster id, in the order they should appear.

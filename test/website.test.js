@@ -323,7 +323,7 @@ test("admin login needs a code every time; admin manages orders", async () => {
 });
 
 test("home page posters: admin adds, edits, reorders and deletes; customers see active ones", async () => {
-  const img = { image: "https://utfs.io/f/poster.jpg", width: 1080, height: 1350 };
+  const img = { image: "https://example.com/poster.jpg", width: 1080, height: 1350 };
   assert.equal((await call("GET", "/admin/posters")).status, 401);
   assert.equal((await call("POST", "/admin/posters", img, customerToken)).status, 401);
   assert.deepEqual((await call("GET", "/public/posters")).json.posters, []);
@@ -351,7 +351,7 @@ test("home page posters: admin adds, edits, reorders and deletes; customers see 
 
   // Phone image: optional, kept by other edits, removed when sent empty.
   assert.equal(a.phone_image, null);
-  const phone = { phone_image: "https://utfs.io/f/phone.jpg", phone_width: 1080, phone_height: 1350 };
+  const phone = { phone_image: "https://example.com/phone.jpg", phone_width: 1080, phone_height: 1350 };
   const edit = async (body) => call("POST", `/admin/posters/${a.id}`, body, adminToken);
   assert.equal((await edit({ ...phone, phone_width: 0 })).status, 400);
   assert.equal((await edit({ ...phone, phone_image: "javascript:alert(1)" })).status, 400);
@@ -367,6 +367,57 @@ test("home page posters: admin adds, edits, reorders and deletes; customers see 
   assert.equal((await call("POST", `/admin/posters/${a.id}/delete`, {}, adminToken)).status, 404);
   assert.equal((await call("POST", "/admin/posters/not-an-id", { active: true }, adminToken)).status, 404);
   assert.deepEqual(await titles(), []);
+});
+
+test("deleting a poster deletes its images from UploadThing, unless they are used elsewhere", async () => {
+  const realFetch = global.fetch;
+  let deleted = [];
+  let fail = false;
+  global.fetch = async (url, options) => {
+    if (!String(url).startsWith("https://api.uploadthing.com/")) return realFetch(url, options);
+    assert.ok(String(url).endsWith("/v6/deleteFiles"));
+    if (fail) return new Response("", { status: 500 });
+    deleted.push(...JSON.parse(options.body).fileKeys);
+    return Response.json({ success: true, deletedCount: 1 });
+  };
+  const add = async (image, phone) =>
+    (await call("POST", "/admin/posters", {
+      image, width: 2400, height: 800, title: "P",
+      ...(phone ? { phone_image: phone, phone_width: 1080, phone_height: 1350 } : {}),
+    }, adminToken)).json.poster.id;
+  const remove = async (id) => {
+    deleted = [];
+    assert.equal((await call("POST", `/admin/posters/${id}/delete`, {}, adminToken)).status, 200);
+    return deleted.sort();
+  };
+  const u = (key) => `https://utfs.io/f/${key}`;
+  try {
+    assert.deepEqual(await remove(await add(u("main-1.jpg"), u("phone-1.jpg"))), ["main-1.jpg", "phone-1.jpg"]);
+    assert.deepEqual(await remove(await add(u("black1.jpg"))), [], "a product's photo is kept");
+    assert.deepEqual(await remove(await add("https://example.com/f/x.jpg")), [], "other sites are ignored");
+
+    const first = await add(u("shared.jpg"));
+    const second = await add(u("shared.jpg"));
+    assert.deepEqual(await remove(first), [], "another poster still uses it");
+    assert.deepEqual(await remove(second), ["shared.jpg"]);
+
+    // Changing or removing the phone image deletes the old one only.
+    const id = await add(u("main-2.jpg"), u("old.jpg"));
+    const edit = (body) => call("POST", `/admin/posters/${id}`, body, adminToken);
+    deleted = [];
+    await edit({ title: "New name", active: false });
+    assert.deepEqual(deleted, []);
+    await edit({ phone_image: u("new.jpg"), phone_width: 1080, phone_height: 1350 });
+    assert.deepEqual(deleted, ["old.jpg"]);
+    await edit({ phone_image: "" });
+    assert.deepEqual(deleted, ["old.jpg", "new.jpg"]);
+
+    fail = true;
+    assert.deepEqual(await remove(id), [], "the poster is deleted even if UploadThing fails");
+    assert.deepEqual((await call("GET", "/admin/posters", null, adminToken)).json.posters.filter((p) => p.title === "P"), []);
+  } finally {
+    global.fetch = realFetch;
+  }
 });
 
 test("saving a product from the app handles website fields and the first-shown date", async () => {
