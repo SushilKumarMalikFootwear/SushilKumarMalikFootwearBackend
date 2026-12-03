@@ -322,6 +322,39 @@ test("admin login needs a code every time; admin manages orders", async () => {
   assert.equal((await call("GET", "/admin/orders?status=CONFIRMED", null, adminToken)).json.total, 1);
 });
 
+test("home page posters: admin adds, edits, reorders and deletes; customers see active ones", async () => {
+  const img = { image: "https://utfs.io/f/poster.jpg", width: 1080, height: 1350 };
+  assert.equal((await call("GET", "/admin/posters")).status, 401);
+  assert.equal((await call("POST", "/admin/posters", img, customerToken)).status, 401);
+  assert.deepEqual((await call("GET", "/public/posters")).json.posters, []);
+
+  const bad = async (body) => assert.equal((await call("POST", "/admin/posters", { ...img, ...body }, adminToken)).status, 400);
+  await bad({ image: "javascript:alert(1)" });
+  await bad({ width: 0 });
+  await bad({ link_type: "website" });
+  await bad({ link_type: "category", link_value: " " });
+
+  const a = (await call("POST", "/admin/posters", { ...img, title: "Star 8", link_type: "search", link_value: "star 8" }, adminToken)).json.poster;
+  const b = (await call("POST", "/admin/posters", { ...img, title: "Sale" }, adminToken)).json.poster;
+  assert.equal(a.link_value, "star 8");
+  assert.equal(b.link_type, "none");
+  const titles = async () => (await call("GET", "/public/posters")).json.posters.map((p) => p.title);
+  assert.deepEqual(await titles(), ["Star 8", "Sale"]);
+
+  assert.equal((await call("POST", "/admin/posters/order", { ids: [b.id, a.id] }, adminToken)).status, 200);
+  assert.deepEqual(await titles(), ["Sale", "Star 8"]);
+
+  const off = await call("POST", `/admin/posters/${b.id}`, { active: false }, adminToken);
+  assert.equal(off.json.poster.title, "Sale", "other fields are kept");
+  assert.deepEqual(await titles(), ["Star 8"]);
+  assert.equal((await call("GET", "/admin/posters", null, adminToken)).json.posters.length, 2);
+
+  assert.equal((await call("POST", `/admin/posters/${a.id}/delete`, {}, adminToken)).status, 200);
+  assert.equal((await call("POST", `/admin/posters/${a.id}/delete`, {}, adminToken)).status, 404);
+  assert.equal((await call("POST", "/admin/posters/not-an-id", { active: true }, adminToken)).status, 404);
+  assert.deepEqual(await titles(), []);
+});
+
 test("saving a product from the app handles website fields and the first-shown date", async () => {
   const base = { footwear_id: "red_hidden", brand: "Comfort", article: "7712", pairs_in_stock: pairs({ 6: [5, 5] }) };
   // Switch on with tags, media and website price.

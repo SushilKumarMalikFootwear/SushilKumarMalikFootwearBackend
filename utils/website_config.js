@@ -37,6 +37,10 @@ module.exports = {
   MAX_ORDER_ITEMS: 20,
   MAX_QUANTITY_PER_ITEM: 10,
 
+  // Home page poster carousel. What a poster can open when tapped.
+  MAX_POSTERS: 20,
+  POSTER_LINK_TYPES: ["none", "all", "category", "tag", "search"],
+
   // Login
   OTP_LENGTH: 6,
   OTP_TTL_MINUTES: 10,
@@ -53,6 +57,7 @@ module.exports = {
       FILTERS: "/public/filters",
       STORE_INFO: "/public/store",
       PLACE_ORDER: "/public/orders",
+      POSTERS: "/public/posters",
     },
     AUTH: {
       SIGNUP: "/auth/signup",
@@ -69,6 +74,10 @@ module.exports = {
       ORDERS: "/admin/orders",
       ORDER_STATUS: "/admin/orders/:order_no/status",
       UPLOAD_PRESIGN: "/admin/uploads/presign",
+      POSTERS: "/admin/posters",
+      POSTER_ORDER: "/admin/posters/order",
+      POSTER: "/admin/posters/:id",
+      POSTER_DELETE: "/admin/posters/:id/delete",
       GROUP_KEYS: "/get_all_group_keys",
       TAGS: "/get_all_tags",
     },
