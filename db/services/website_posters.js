@@ -10,6 +10,9 @@ const toJson = (p) => ({
   image: p.image,
   width: p.width,
   height: p.height,
+  phone_image: p.phone_image || null,
+  phone_width: p.phone_width || null,
+  phone_height: p.phone_height || null,
   title: p.title,
   link_type: p.link_type,
   link_value: p.link_value,
@@ -28,7 +31,16 @@ function checkId(id) {
   return String(id);
 }
 
-// Title, link and on/off: the parts that can be changed after adding. Only keys present in the body are returned.
+// An uploaded image's address and its size in pixels.
+function checkImage(url, w, h) {
+  if (!isHttpUrl(url) || !url.startsWith("https://")) throw badRequest("Add the poster image.");
+  const width = Math.round(Number(w));
+  const height = Math.round(Number(h));
+  if (!(width > 0 && height > 0 && width <= 20000 && height <= 20000)) throw badRequest("The poster image could not be read.");
+  return { url, width, height };
+}
+
+// Title, link, on/off and phone image: the parts that can be changed after adding. Only keys present in the body are returned.
 function editableFields(body) {
   const out = {};
   if ("title" in body) {
@@ -43,6 +55,13 @@ function editableFields(body) {
     if (needsValue && !out.link_value) throw badRequest("Choose what the poster opens.");
   }
   if ("active" in body) out.active = body.active === true;
+  if ("phone_image" in body) {
+    // Empty removes the phone image.
+    const img = body.phone_image ? checkImage(body.phone_image, body.phone_width, body.phone_height) : null;
+    out.phone_image = img ? img.url : null;
+    out.phone_width = img ? img.width : null;
+    out.phone_height = img ? img.height : null;
+  }
   return out;
 }
 
@@ -52,10 +71,7 @@ async function listPosters({ activeOnly = false } = {}) {
 }
 
 async function addPoster(body = {}) {
-  if (!isHttpUrl(body.image) || !body.image.startsWith("https://")) throw badRequest("Add the poster image.");
-  const width = Math.round(Number(body.width));
-  const height = Math.round(Number(body.height));
-  if (!(width > 0 && height > 0 && width <= 20000 && height <= 20000)) throw badRequest("The poster image could not be read.");
+  const { url, width, height } = checkImage(body.image, body.width, body.height);
   if ((await PosterModel.countDocuments()) >= MAX_POSTERS) {
     throw badRequest(`Up to ${MAX_POSTERS} posters. Delete an old one first.`);
   }
@@ -63,7 +79,7 @@ async function addPoster(body = {}) {
   const poster = await PosterModel.create({
     title: "N.D. Footwear poster",
     ...editableFields(body),
-    image: body.image,
+    image: url,
     width,
     height,
     position: last ? last.position + 1 : 0,

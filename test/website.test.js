@@ -349,6 +349,20 @@ test("home page posters: admin adds, edits, reorders and deletes; customers see 
   assert.deepEqual(await titles(), ["Star 8"]);
   assert.equal((await call("GET", "/admin/posters", null, adminToken)).json.posters.length, 2);
 
+  // Phone image: optional, kept by other edits, removed when sent empty.
+  assert.equal(a.phone_image, null);
+  const phone = { phone_image: "https://utfs.io/f/phone.jpg", phone_width: 1080, phone_height: 1350 };
+  const edit = async (body) => call("POST", `/admin/posters/${a.id}`, body, adminToken);
+  assert.equal((await edit({ ...phone, phone_width: 0 })).status, 400);
+  assert.equal((await edit({ ...phone, phone_image: "javascript:alert(1)" })).status, 400);
+  assert.equal((await edit(phone)).json.poster.phone_height, 1350);
+  await edit({ title: "Star 8" });
+  const shown = (await call("GET", "/public/posters")).json.posters[0];
+  assert.equal(shown.phone_image, phone.phone_image);
+  assert.equal(shown.image, img.image);
+  const removed = (await edit({ phone_image: "" })).json.poster;
+  assert.deepEqual([removed.phone_image, removed.phone_width, removed.phone_height], [null, null, null]);
+
   assert.equal((await call("POST", `/admin/posters/${a.id}/delete`, {}, adminToken)).status, 200);
   assert.equal((await call("POST", `/admin/posters/${a.id}/delete`, {}, adminToken)).status, 404);
   assert.equal((await call("POST", "/admin/posters/not-an-id", { active: true }, adminToken)).status, 404);

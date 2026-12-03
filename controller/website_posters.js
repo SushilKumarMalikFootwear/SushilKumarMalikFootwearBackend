@@ -21,12 +21,14 @@ module.exports = {
   adminList: handle(async (req, res) => res.json({ posters: await posters.listPosters() })),
 
   // POST /admin/posters  { image, width, height, title, link_type, link_value }
+  //   and optionally { phone_image, phone_width, phone_height }
   add: handle(async (req, res) => res.status(201).json({ poster: await posters.addPoster(req.body) })),
 
   // POST /admin/posters/order  { ids }
   reorder: handle(async (req, res) => res.json({ posters: await posters.reorderPosters(req.body.ids) })),
 
-  // POST /admin/posters/:id  { title, link_type, link_value, active }  (any of them)
+  // POST /admin/posters/:id  { title, link_type, link_value, active, phone_image, phone_width, phone_height }
+  //   (any of them; an empty phone_image removes it)
   update: handle(async (req, res) => res.json({ poster: await posters.updatePoster(req.params.id, req.body) })),
 
   // POST /admin/posters/:id/delete

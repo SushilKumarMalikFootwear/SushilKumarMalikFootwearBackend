@@ -9,6 +9,10 @@ const posterSchema = new Schema(
     // Size of the image in pixels, so the website can keep its space while it loads.
     width: { type: SchemaTypes.Number, required: true },
     height: { type: SchemaTypes.Number, required: true },
+    // Optional second image for phones, usually taller. Without it, phones show `image`.
+    phone_image: { type: SchemaTypes.String, default: null },
+    phone_width: { type: SchemaTypes.Number, default: null },
+    phone_height: { type: SchemaTypes.Number, default: null },
     title: { type: SchemaTypes.String, required: true }, // read out by screen readers
     // What opens when a customer taps the poster, e.g. { type: "category", value: "Child Sandal" }.
     link_type: { type: SchemaTypes.String, enum: POSTER_LINK_TYPES, default: "none" },
