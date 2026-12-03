@@ -28,7 +28,7 @@ module.exports = {
   reorder: handle(async (req, res) => res.json({ posters: await posters.reorderPosters(req.body.ids) })),
 
   // POST /admin/posters/:id  { title, link_type, link_value, active, phone_image, phone_width, phone_height }
-  //   (any of them; an empty phone_image removes it)
+  //   or { image, width, height }  (any of them; an empty phone_image removes it)
   update: handle(async (req, res) => res.json({ poster: await posters.updatePoster(req.params.id, req.body) })),
 
   // POST /admin/posters/:id/delete

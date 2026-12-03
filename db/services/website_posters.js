@@ -43,7 +43,7 @@ function checkImage(url, w, h) {
   return { url, width, height };
 }
 
-// Title, link, on/off and phone image: the parts that can be changed after adding. Only keys present in the body are returned.
+// The parts of a poster that can be set or changed. Only keys present in the body are returned.
 function editableFields(body) {
   const out = {};
   if ("title" in body) {
@@ -58,6 +58,10 @@ function editableFields(body) {
     if (needsValue && !out.link_value) throw badRequest("Choose what the poster opens.");
   }
   if ("active" in body) out.active = body.active === true;
+  if ("image" in body) {
+    const { url, width, height } = checkImage(body.image, body.width, body.height);
+    Object.assign(out, { image: url, width, height });
+  }
   if ("phone_image" in body) {
     // Empty removes the phone image.
     const img = body.phone_image ? checkImage(body.phone_image, body.phone_width, body.phone_height) : null;
@@ -98,17 +102,15 @@ async function listPosters({ activeOnly = false } = {}) {
 }
 
 async function addPoster(body = {}) {
-  const { url, width, height } = checkImage(body.image, body.width, body.height);
+  // The image is required here (an edit may leave it out).
+  const fields = editableFields({ ...body, image: body.image });
   if ((await PosterModel.countDocuments()) >= MAX_POSTERS) {
     throw badRequest(`Up to ${MAX_POSTERS} posters. Delete an old one first.`);
   }
   const last = await PosterModel.findOne().sort({ position: -1 }).lean();
   const poster = await PosterModel.create({
     title: "N.D. Footwear poster",
-    ...editableFields(body),
-    image: url,
-    width,
-    height,
+    ...fields,
     position: last ? last.position + 1 : 0,
   });
   return toJson(poster);
@@ -118,9 +120,8 @@ async function updatePoster(id, body = {}) {
   const changes = editableFields(body);
   const before = await PosterModel.findByIdAndUpdate(checkId(id), { $set: changes }, { returnDocument: "before" }).lean();
   if (!before) throw notFound();
-  if ("phone_image" in changes && before.phone_image !== changes.phone_image) {
-    await deleteUnusedImages([before.phone_image]);
-  }
+  const replaced = ["image", "phone_image"].filter((k) => k in changes && before[k] !== changes[k]).map((k) => before[k]);
+  if (replaced.length) await deleteUnusedImages(replaced);
   return toJson({ ...before, ...changes });
 }
 

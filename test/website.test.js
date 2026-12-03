@@ -412,9 +412,18 @@ test("deleting a poster deletes its images from UploadThing, unless they are use
     await edit({ phone_image: "" });
     assert.deepEqual(deleted, ["old.jpg", "new.jpg"]);
 
+    // Changing the main image: needs a valid one, keeps the rest, deletes the old file.
+    deleted = [];
+    assert.equal((await edit({ image: "" })).status, 400);
+    assert.equal((await edit({ image: u("main-3.jpg") })).status, 400, "the size is required");
+    assert.deepEqual(deleted, []);
+    const changed = (await edit({ image: u("main-3.jpg"), width: 3000, height: 1000 })).json.poster;
+    assert.deepEqual([changed.image, changed.width, changed.height, changed.title], [u("main-3.jpg"), 3000, 1000, "New name"]);
+    assert.deepEqual(deleted, ["main-2.jpg"]);
+
     fail = true;
     assert.deepEqual(await remove(id), [], "the poster is deleted even if UploadThing fails");
-    assert.deepEqual((await call("GET", "/admin/posters", null, adminToken)).json.posters.filter((p) => p.title === "P"), []);
+    assert.deepEqual((await call("GET", "/admin/posters", null, adminToken)).json.posters.filter((p) => p.id === id), []);
   } finally {
     global.fetch = realFetch;
   }
