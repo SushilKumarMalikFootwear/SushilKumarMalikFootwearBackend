@@ -243,6 +243,7 @@ test("names show brand + article without the size range, never the group key", (
   ]);
   assert.deepEqual(group.colors.map((c) => c.name), ["YASHITA FANCY BELLY-09", "YASHITA FANCY BELLY-07"]);
   assert.equal(group.name, "YASHITA FANCY BELLY-07", "group: the most recently edited product");
+  assert.equal(group.group_name, "FANCY BELLY FLAT", "the owner's group name, for the product page");
   const name = (brand, article) => catalog.buildCatalog([{ ...make("x", article, "red", 0), brand }])[0].name;
   assert.equal(name("KATS", "BIG BOSS-31 11X1"), "KATS BIG BOSS-31");
   assert.equal(name("AMARON", "GOLA 11X13 L"), "AMARON GOLA");

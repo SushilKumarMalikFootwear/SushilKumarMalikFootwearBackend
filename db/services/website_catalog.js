@@ -72,7 +72,7 @@ const TRAILING_NOTE = /\s*\([^()]*\)\s*$/;
  * Name shown to customers: brand + article, without the size range or bracket
  * note the shop adds to articles. "KATS BIG BOSS-31 11X1" -> "KATS BIG BOSS-31",
  * "FANCY BELLY - 09 7X10 (M)" -> "FANCY BELLY-09". The group key is only used to
- * put products together, never shown (the owner names some groups freely).
+ * put products together; the product page shows it as group_name above this.
  */
 function displayName(product) {
   let article = String(product.article || "").trim();
@@ -89,6 +89,18 @@ function displayName(product) {
     .replace(/\s*-\s*/g, "-")
     .replace(/\s+/g, " ")
     .toUpperCase();
+}
+
+/** The group key most products in the group use, e.g. "SIMBA CHILD"; "" when ungrouped. */
+function groupName(products) {
+  const counts = new Map();
+  for (const p of products) {
+    const key = String(p.group_key || "").trim().replace(/\s+/g, " ");
+    if (key) counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  let best = "";
+  for (const [key, n] of counts) if (!best || n > counts.get(best)) best = key;
+  return best;
 }
 
 /** Most recently edited product first. */
@@ -294,6 +306,8 @@ function buildCatalog(products, salesByProductId = {}, now = Date.now()) {
     groups.push({
       id,
       name: displayName(latest) || "Footwear",
+      // The owner's group name, shown as the heading on the product page.
+      group_name: groupName(groupProducts),
       brand: latest.brand || "",
       article: latest.article || "",
       category: latest.category || "",
