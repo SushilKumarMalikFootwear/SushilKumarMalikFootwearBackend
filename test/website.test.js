@@ -132,7 +132,7 @@ test("product list shows one card per in-stock colour and hides internal fields"
   assert.equal(navy.price_min, 850);
   assert.deepEqual(navy.colors.map((c) => c.color), ["Navy", "Black"], "own colour first, then the others");
   assert.equal(black.id, "comfort-7712--black");
-  assert.equal(black.name, "Comfort 7712", "group name, not one product's article");
+  assert.equal(black.name, "COMFORT 7712", "brand + article without the size range");
   assert.equal(black.in_stock, true);
   assert.equal(black.price_min, 799);
   assert.equal(black.price_max, 899, "both size ranges of black are one card");
@@ -231,6 +231,24 @@ test("size ranges of a colour are ordered S, M, L, then by first size", () => {
   assert.deepEqual(group.colors[0].sizes.map((s) => s.size), ["6", "11", "12", "13", "1", "2", "7", "8"]);
 });
 
+test("names show brand + article without the size range, never the group key", () => {
+  const make = (id, article, color, updatedAt) => ({
+    footwear_id: id, brand: "Yashita", article, group_key: "FANCY BELLY FLAT", color, selling_price: 100,
+    show_on_website: true, updatedAt: new Date(updatedAt),
+    pairs_in_stock: [{ size: "8", available_at: "HOME", quantity: 1 }],
+  });
+  const [group] = catalog.buildCatalog([
+    make("a", "FANCY BELLY - 09 7X10 (M)", "pink", 1000),
+    make("b", "FANCY BELLY - 07 11X5", "white", 2000),
+  ]);
+  assert.deepEqual(group.colors.map((c) => c.name), ["YASHITA FANCY BELLY-09", "YASHITA FANCY BELLY-07"]);
+  assert.equal(group.name, "YASHITA FANCY BELLY-07", "group: the most recently edited product");
+  const name = (brand, article) => catalog.buildCatalog([{ ...make("x", article, "red", 0), brand }])[0].name;
+  assert.equal(name("KATS", "BIG BOSS-31 11X1"), "KATS BIG BOSS-31");
+  assert.equal(name("AMARON", "GOLA 11X13 L"), "AMARON GOLA");
+  assert.equal(name("X", "11X13-1X1"), "X 11X13-1X1", "an article that is only a size is kept");
+});
+
 test("guest order uses database prices and builds a WhatsApp link", async () => {
   const body = {
     name: "Ravi Kumar", phone: "+91 98765 43210",
@@ -243,7 +261,7 @@ test("guest order uses database prices and builds a WhatsApp link", async () => 
   assert.equal(json.order.total, 799 * 2 + 899);
   assert.equal(json.order.customer.phone, "9876543210");
   assert.ok(json.whatsapp_url.startsWith("https://wa.me/919213517228?text="));
-  assert.ok(decodeURIComponent(json.whatsapp_url).includes("Comfort 7712 | Black | Size 8 | Qty 2"));
+  assert.ok(decodeURIComponent(json.whatsapp_url).includes("COMFORT 7712 | Black | Size 8 | Qty 2"));
   assert.ok(!JSON.stringify(json).includes("444"));
 
   const second = await call("POST", "/public/orders", body);
@@ -339,10 +357,13 @@ test("home page posters: admin adds, edits, reorders and deletes; customers see 
   assert.equal(a.link_value, "star 8");
   assert.equal(b.link_type, "none");
   const titles = async () => (await call("GET", "/public/posters")).json.posters.map((p) => p.title);
-  assert.deepEqual(await titles(), ["Star 8", "Sale"]);
+  assert.deepEqual(await titles(), ["Sale", "Star 8"], "the latest poster is shown first");
 
-  assert.equal((await call("POST", "/admin/posters/order", { ids: [b.id, a.id] }, adminToken)).status, 200);
-  assert.deepEqual(await titles(), ["Sale", "Star 8"]);
+  assert.equal((await call("POST", "/admin/posters/order", { ids: [a.id, b.id] }, adminToken)).status, 200);
+  assert.deepEqual(await titles(), ["Star 8", "Sale"]);
+  const c = (await call("POST", "/admin/posters", { ...img, title: "New" }, adminToken)).json.poster;
+  assert.deepEqual(await titles(), ["New", "Star 8", "Sale"], "added after a reorder, still on top");
+  assert.equal((await call("POST", `/admin/posters/${c.id}/delete`, {}, adminToken)).status, 200);
 
   const off = await call("POST", `/admin/posters/${b.id}`, { active: false }, adminToken);
   assert.equal(off.json.poster.title, "Sale", "other fields are kept");

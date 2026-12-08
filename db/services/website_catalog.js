@@ -63,16 +63,37 @@ function groupIdOf(product) {
   return slugify(product.group_key) || slugify(product.footwear_id);
 }
 
-/** The group key most products in the group use, e.g. "MAXIMA POWER-04". */
-function groupName(products) {
-  const counts = new Map();
-  for (const p of products) {
-    const key = String(p.group_key || "").trim();
-    if (key) counts.set(key, (counts.get(key) || 0) + 1);
+// Size range at the end of an article, e.g. "11X1", "- 7X10", "11X13-1X1", "11X13 L".
+const TRAILING_SIZE = /[\s-]*\d+(\.\d+)?\s*X\s*\d+(\.\d+)?(\s*-\s*\d+(\.\d+)?\s*X\s*\d+(\.\d+)?)?(\s+[SML])?\s*$/i;
+// Note in brackets at the end, e.g. "(K)", "(AMIR)", "(11X5)".
+const TRAILING_NOTE = /\s*\([^()]*\)\s*$/;
+
+/**
+ * Name shown to customers: brand + article, without the size range or bracket
+ * note the shop adds to articles. "KATS BIG BOSS-31 11X1" -> "KATS BIG BOSS-31",
+ * "FANCY BELLY - 09 7X10 (M)" -> "FANCY BELLY-09". The group key is only used to
+ * put products together, never shown (the owner names some groups freely).
+ */
+function displayName(product) {
+  let article = String(product.article || "").trim();
+  for (let prev = ""; prev !== article; ) {
+    prev = article;
+    article = article.replace(TRAILING_NOTE, "").replace(TRAILING_SIZE, "").replace(/[\s-]+$/, "");
   }
-  let best = "";
-  for (const [key, n] of counts) if (!best || n > counts.get(best)) best = key;
-  return best;
+  // Keep the original article if cleaning would leave nothing (an article that is only a size).
+  if (!article) article = String(product.article || "").trim();
+  return [product.brand, article]
+    .map((t) => String(t || "").trim())
+    .filter(Boolean)
+    .join(" ")
+    .replace(/\s*-\s*/g, "-")
+    .replace(/\s+/g, " ")
+    .toUpperCase();
+}
+
+/** Most recently edited product first. */
+function byLatestEdit(a, b) {
+  return timeOf(b.updatedAt) - timeOf(a.updatedAt);
 }
 
 function priceOf(product) {
@@ -201,6 +222,8 @@ function buildColour(colourProducts) {
 
   return {
     color: titleCase(products[0].color) || "Default",
+    // This colour's own article (a group can hold different articles).
+    name: displayName([...products].sort(byLatestEdit)[0]) || "Footwear",
     media,
     sizes: sizeList,
     in_stock: inStockSizes.length > 0,
@@ -246,7 +269,7 @@ function buildCatalog(products, salesByProductId = {}, now = Date.now()) {
     colours.sort((a, b) => Number(b.in_stock) - Number(a.in_stock) || a._first_shown - b._first_shown);
 
     // Name and category come from the most recently edited product.
-    const latest = [...groupProducts].sort((a, b) => timeOf(b.updatedAt) - timeOf(a.updatedAt))[0];
+    const latest = [...groupProducts].sort(byLatestEdit)[0];
 
     const tagSeen = new Set();
     const tags = [];
@@ -270,8 +293,7 @@ function buildCatalog(products, salesByProductId = {}, now = Date.now()) {
 
     groups.push({
       id,
-      // Grouped: the group's name (articles often carry a size, e.g. "POWER-04 2X5").
-      name: groupName(groupProducts) || [latest.brand, latest.article].filter(Boolean).join(" ").trim() || "Footwear",
+      name: displayName(latest) || "Footwear",
       brand: latest.brand || "",
       article: latest.article || "",
       category: latest.category || "",
@@ -401,6 +423,7 @@ function colourCards(groups) {
       cards.push({
         ...g,
         id: c.id,
+        name: c.name,
         group_id: g.id,
         in_stock: c.in_stock,
         price_min: c.price_min,

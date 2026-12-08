@@ -108,7 +108,7 @@ async function placeOrder(body, user) {
     items.push({
       footwear_id: hit.size.sku,
       group_id: hit.group.id,
-      name: hit.group.name,
+      name: hit.colour.name || hit.group.name,
       color: hit.colour.color,
       size: hit.size.size,
       quantity,

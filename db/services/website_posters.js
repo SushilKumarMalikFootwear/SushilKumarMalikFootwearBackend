@@ -107,11 +107,12 @@ async function addPoster(body = {}) {
   if ((await PosterModel.countDocuments()) >= MAX_POSTERS) {
     throw badRequest(`Up to ${MAX_POSTERS} posters. Delete an old one first.`);
   }
-  const last = await PosterModel.findOne().sort({ position: -1 }).lean();
+  // A new poster goes on top of the stack: the latest is shown first.
+  const first = await PosterModel.findOne().sort(ORDER).lean();
   const poster = await PosterModel.create({
     title: "N.D. Footwear poster",
     ...fields,
-    position: last ? last.position + 1 : 0,
+    position: first ? first.position - 1 : 0,
   });
   return toJson(poster);
 }
