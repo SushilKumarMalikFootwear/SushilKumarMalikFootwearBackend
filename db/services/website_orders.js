@@ -206,4 +206,22 @@ async function updateStatus(orderNo, status, note, by) {
   return order.toObject();
 }
 
-module.exports = { placeOrder, listOrders, updateStatus, whatsappText };
+// The shop sets the delivery charge after the confirmation call. Empty clears it.
+async function setDeliveryCharge(orderNo, value) {
+  let charge;
+  if (value === null || value === "" || value === undefined) {
+    charge = undefined;
+  } else {
+    charge = Number(value);
+    if (!Number.isInteger(charge) || charge < 0 || charge > cfg.MAX_DELIVERY_CHARGE) {
+      throw httpError(400, `Delivery charge must be a whole number of rupees from 0 to ${cfg.MAX_DELIVERY_CHARGE}.`);
+    }
+  }
+  const order = await Order.findOne({ order_no: orderNo });
+  if (!order) throw httpError(404, "Order not found.");
+  order.delivery_charge = charge;
+  await order.save();
+  return order.toObject();
+}
+
+module.exports = { placeOrder, listOrders, updateStatus, setDeliveryCharge, whatsappText };

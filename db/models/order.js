@@ -47,7 +47,9 @@ const orderSchema = new Schema(
     },
     note: { type: SchemaTypes.String },
     items: { type: [orderItemSchema], required: true },
-    total: { type: SchemaTypes.Number, required: true },
+    total: { type: SchemaTypes.Number, required: true }, // items only
+    // Set by the shop after the confirmation call (depends on distance). Not set = not decided yet.
+    delivery_charge: { type: SchemaTypes.Number, min: 0 },
     // Set when a logged-in customer places the order.
     user_id: { type: SchemaTypes.ObjectId, ref: "website_user" },
     status_history: { type: [statusChangeSchema], default: [] },

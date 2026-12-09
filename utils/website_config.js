@@ -34,6 +34,7 @@ module.exports = {
 
   // Orders
   ORDER_STATUSES: ["NEW", "CONFIRMED", "DELIVERED", "CANCELLED"],
+  MAX_DELIVERY_CHARGE: 5000, // rupees; guards against typing mistakes
   MAX_ORDER_ITEMS: 20,
   MAX_QUANTITY_PER_ITEM: 10,
 
@@ -73,6 +74,7 @@ module.exports = {
     ADMIN: {
       ORDERS: "/admin/orders",
       ORDER_STATUS: "/admin/orders/:order_no/status",
+      ORDER_DELIVERY: "/admin/orders/:order_no/delivery",
       UPLOAD_PRESIGN: "/admin/uploads/presign",
       POSTERS: "/admin/posters",
       POSTER_ORDER: "/admin/posters/order",

@@ -84,6 +84,17 @@ module.exports = {
     }
   },
 
+  // POST /admin/orders/:order_no/delivery  { delivery_charge }  (empty clears it)
+  async adminSetDelivery(req, res, next) {
+    try {
+      const order = await orders.setDeliveryCharge(req.params.order_no, req.body.delivery_charge);
+      res.json({ order });
+    } catch (err) {
+      if (err.status) return res.status(err.status).json({ message: err.message });
+      next(err);
+    }
+  },
+
   // POST /admin/uploads/presign  { name, size, type }
   // Returns a one-time upload URL so the app never holds the UploadThing key.
   async presignUpload(req, res, next) {

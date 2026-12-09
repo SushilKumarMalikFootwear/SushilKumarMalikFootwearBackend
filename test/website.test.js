@@ -339,6 +339,19 @@ test("admin login needs a code every time; admin manages orders", async () => {
   assert.equal(upd.json.order.status, "CONFIRMED");
   assert.equal(upd.json.order.status_history.at(-1).by, ADMIN);
   assert.equal((await call("GET", "/admin/orders?status=CONFIRMED", null, adminToken)).json.total, 1);
+
+  // Delivery charge: set after the call, can be changed or cleared; admins only.
+  const delivery = (body, token = adminToken) => call("POST", `/admin/orders/${no}/delivery`, body, token);
+  assert.equal(list.json.orders[0].delivery_charge, undefined, "not set when the order is placed");
+  assert.equal((await delivery({ delivery_charge: 40 }, customerToken)).status, 401);
+  for (const bad of [-5, 12.5, "abc", 999999]) assert.equal((await delivery({ delivery_charge: bad })).status, 400, String(bad));
+  assert.equal((await call("POST", "/admin/orders/ND000000-999/delivery", { delivery_charge: 40 }, adminToken)).status, 404);
+  assert.equal((await delivery({ delivery_charge: 40 })).json.order.delivery_charge, 40);
+  assert.equal((await delivery({ delivery_charge: "0" })).json.order.delivery_charge, 0, "free delivery");
+  assert.equal((await delivery({ delivery_charge: "" })).json.order.delivery_charge, undefined, "cleared");
+  await delivery({ delivery_charge: 60 });
+  const listed = (await call("GET", "/admin/orders?status=CONFIRMED", null, adminToken)).json.orders[0];
+  assert.equal(listed.delivery_charge, 60);
 });
 
 test("home page posters: admin adds, edits, reorders and deletes; customers see active ones", async () => {
