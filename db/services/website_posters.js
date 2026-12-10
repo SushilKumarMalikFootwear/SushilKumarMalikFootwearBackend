@@ -1,10 +1,8 @@
 const PosterModel = require("../models/website_poster");
-const FootwearModel = require("../models/footwear");
-const OrderModel = require("../models/order");
 const { MAX_POSTERS, POSTER_LINK_TYPES } = require("../../utils/website_config");
 const { isHttpUrl, badRequest } = require("../../utils/website_fields");
 const { cleanText } = require("../../utils/validation");
-const { fileKey, deleteFiles } = require("../../utils/uploadthing");
+const { deleteUnusedFiles } = require("./file_cleanup");
 
 const ORDER = { position: 1, _id: 1 };
 
@@ -72,29 +70,8 @@ function editableFields(body) {
   return out;
 }
 
-// True if another poster, a product or an order still shows this file.
-async function isFileUsed(key) {
-  const url = new RegExp(key.replace(/\./g, "\\."));
-  const used = await Promise.all([
-    PosterModel.exists({ $or: [{ image: url }, { phone_image: url }] }),
-    FootwearModel.exists({ $or: [{ images: url }, { newImages: url }, { "website_media.url": url }] }),
-    OrderModel.exists({ "items.image": url }),
-  ]);
-  return used.some(Boolean);
-}
-
-// Deletes images a poster no longer uses from UploadThing. Call it after the poster
-// is saved or deleted. A failure is only logged: the poster change itself is done.
-async function deleteUnusedImages(urls) {
-  try {
-    const keys = [...new Set(urls.map(fileKey).filter(Boolean))];
-    const unused = [];
-    for (const key of keys) if (!(await isFileUsed(key))) unused.push(key);
-    if (unused.length) await deleteFiles(unused);
-  } catch (err) {
-    console.error("Poster images were not deleted from UploadThing", urls, err);
-  }
-}
+// Deletes images a poster no longer uses from UploadThing.
+const deleteUnusedImages = (urls) => deleteUnusedFiles(urls, "Poster images");
 
 async function listPosters({ activeOnly = false } = {}) {
   const posters = await PosterModel.find(activeOnly ? { active: true } : {}).sort(ORDER).lean();

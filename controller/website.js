@@ -1,5 +1,6 @@
 const catalog = require("../db/services/website_catalog");
 const orders = require("../db/services/website_orders");
+const { removeProductPhotos } = require("../db/services/product_photos");
 const cfg = require("../utils/website_config");
 
 module.exports = {
@@ -89,6 +90,16 @@ module.exports = {
     try {
       const order = await orders.setDeliveryCharge(req.params.order_no, req.body.delivery_charge);
       res.json({ order });
+    } catch (err) {
+      if (err.status) return res.status(err.status).json({ message: err.message });
+      next(err);
+    }
+  },
+
+  // POST /admin/products/:footwear_id/remove-photos
+  async adminRemoveProductPhotos(req, res, next) {
+    try {
+      res.json(await removeProductPhotos(req.params.footwear_id));
     } catch (err) {
       if (err.status) return res.status(err.status).json({ message: err.message });
       next(err);

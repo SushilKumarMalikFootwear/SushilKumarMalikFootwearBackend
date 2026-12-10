@@ -569,3 +569,42 @@ test("age guide: children's size ranges map to the owner's age groups", () => {
   assert.deepEqual(ages({ ...kid([6, 7, 8, 9, 10], "L", "School Shoes"), age_group: "none" }), [], "\"none\" means no age");
   assert.deepEqual(ages(kid([1, 2, 3, 4, 5], "M", "School Shoes")), ["6-14y"]);
 });
+
+test("removing a product's photos unlinks them and deletes unused UploadThing files", async () => {
+  const realFetch = global.fetch;
+  let deleted = [];
+  global.fetch = async (url, options) => {
+    if (!String(url).startsWith("https://api.uploadthing.com/")) return realFetch(url, options);
+    deleted.push(...JSON.parse(options.body).fileKeys);
+    return Response.json({ success: true });
+  };
+  const u = (key) => `https://utfs.io/f/${key}`;
+  const firebase = "https://firebasestorage.googleapis.com/v0/b/x/o/old.jpg?alt=media";
+  const base = { brand: "Old", category: "Men Casual", color: "Black", mrp: 500, selling_price: 400, show_on_website: false };
+  await FootwearModel.create([
+    { ...base, footwear_id: "old_a", article: "A", images: [u("only-a.jpg"), firebase], newImages: [u("only-a.jpg"), u("shared.jpg")],
+      website_media: [{ type: "image", url: u("web-a.jpg") }] },
+    { ...base, footwear_id: "old_b", article: "B", images: [u("shared.jpg")], newImages: [u("shared.jpg")] },
+  ]);
+  const removePhotos = (id, token = adminToken) => call("POST", `/admin/products/${id}/remove-photos`, {}, token);
+  try {
+    assert.equal((await removePhotos("old_a", customerToken)).status, 401);
+    assert.equal((await removePhotos("no_such_product")).status, 404);
+    const res = await removePhotos("old_a");
+    assert.equal(res.status, 200);
+    assert.deepEqual(deleted.sort(), ["only-a.jpg", "web-a.jpg"], "shared photo is kept for product B");
+    assert.deepEqual(
+      { removed: res.json.removed, deleted: res.json.deleted, in_use: res.json.in_use, other_site: res.json.other_site },
+      { removed: 4, deleted: 2, in_use: 1, other_site: 1 }
+    );
+    const a = await FootwearModel.findOne({ footwear_id: "old_a" }).lean();
+    assert.deepEqual([a.images, a.newImages, a.website_media], [[], [], []]);
+    const b = await FootwearModel.findOne({ footwear_id: "old_b" }).lean();
+    assert.deepEqual(b.newImages, [u("shared.jpg")], "other products are untouched");
+    const first = await FootwearModel.findOne({ footwear_id: "black_lo" }).lean();
+    assert.equal(first.website_media.length, 1, "only the chosen product changes");
+  } finally {
+    global.fetch = realFetch;
+    await FootwearModel.deleteMany({ footwear_id: { $in: ["old_a", "old_b"] } });
+  }
+});
