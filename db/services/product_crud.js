@@ -279,8 +279,12 @@ module.exports = {
   // stock updates from invoices don't pass it, so website fields stay as they are.
   async update_product(footwear_id, footwearObject, websiteUpdate) {
     try {
+      // An existing product always has one stock row per size (quantity 0 when
+      // none). An empty list means the app lost it (old app builds did after a
+      // second edit), so keep the saved stock instead of wiping it.
+      const keepStock = !Array.isArray(footwearObject.pairs_in_stock) || footwearObject.pairs_in_stock.length === 0;
       let out_of_stock = true;
-      let arr = [...footwearObject.pairs_in_stock];
+      let arr = keepStock ? [] : [...footwearObject.pairs_in_stock];
       for (let i = 0; i < arr.length; i++) {
         if (arr[i].quantity > 0) {
           out_of_stock = false;
@@ -307,12 +311,11 @@ module.exports = {
             cost_price: footwearObject.cost_price,
             category: footwearObject.category,
             color: footwearObject.color,
-            pairs_in_stock: footwearObject.pairs_in_stock,
+            ...(keepStock ? {} : { pairs_in_stock: footwearObject.pairs_in_stock, out_of_stock: out_of_stock }),
             size_range: footwearObject.size_range,
             description: footwearObject.description,
             // images: footwearObject.images,
             vendor: footwearObject.vendor,
-            out_of_stock: out_of_stock,
             label: footwearObject.label,
             rating: footwearObject.rating,
             updated: footwearObject.updated,

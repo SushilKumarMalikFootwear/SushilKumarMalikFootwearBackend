@@ -506,6 +506,12 @@ test("saving a product from the app handles website fields and the first-shown d
   assert.equal(doc.website_price, 749);
   assert.deepEqual(doc.newImages, ["https://utfs.io/f/new1.jpg"], "photos kept when not sent");
 
+  // An empty stock list (lost by an old app build on a second edit) keeps the saved stock.
+  await call("POST", "/update_product", { ...base, pairs_in_stock: [] });
+  doc = await FootwearModel.findOne({ footwear_id: "red_hidden" }).lean();
+  assert.equal(doc.pairs_in_stock.length, base.pairs_in_stock.length, "stock not wiped");
+  assert.equal(doc.pairs_in_stock.reduce((s, p) => s + p.quantity, 0), 10);
+
   // Clearing the website price falls back to the selling price.
   await call("POST", "/update_product", { ...base, website_price: "" });
   doc = await FootwearModel.findOne({ footwear_id: "red_hidden" }).lean();
