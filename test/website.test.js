@@ -27,6 +27,19 @@ async function call(method, path, body, token) {
   return { status: res.status, json, text };
 }
 
+/** Fakes UploadThing's delete API for one test; `deleted` collects the file keys. */
+function fakeUploadThing(t) {
+  const realFetch = global.fetch;
+  const deleted = [];
+  global.fetch = async (url, options) => {
+    if (!String(url).startsWith("https://api.uploadthing.com/")) return realFetch(url, options);
+    deleted.push(...JSON.parse(options.body).fileKeys);
+    return Response.json({ success: true });
+  };
+  t.after(() => { global.fetch = realFetch; });
+  return deleted;
+}
+
 function lastCode(email, purpose) {
   const hit = [...codes].reverse().find((c) => c.email === email && c.purpose === purpose);
   assert.ok(hit, `no ${purpose} code sent to ${email}`);
@@ -530,7 +543,8 @@ test("deleting a poster deletes its images from UploadThing, unless they are use
   }
 });
 
-test("saving a product from the app handles website fields and the first-shown date", async () => {
+test("saving a product from the app handles website fields and the first-shown date", async (t) => {
+  fakeUploadThing(t); // photos replaced below are deleted from storage
   const base = { footwear_id: "red_hidden", brand: "Comfort", article: "7712", pairs_in_stock: pairs({ 6: [5, 5] }) };
   // Switch on with tags, media and website price.
   let r = await call("POST", "/update_product", {
@@ -563,6 +577,14 @@ test("saving a product from the app handles website fields and the first-shown d
   assert.equal(doc.show_on_website, true);
   assert.equal(doc.website_price, 749);
   assert.deepEqual(doc.newImages, ["https://utfs.io/f/new1.jpg"], "photos kept when not sent");
+
+  // Photos are optional: taking them all off saves an empty list and also
+  // removes them from the old "images" field (other old images stay).
+  await FootwearModel.updateOne({ footwear_id: "red_hidden" }, { $set: { images: ["https://utfs.io/f/new1.jpg", "https://old.example/keep.jpg"] } });
+  await call("POST", "/update_product", { ...base, newImages: [] });
+  doc = await FootwearModel.findOne({ footwear_id: "red_hidden" }).lean();
+  assert.deepEqual(doc.newImages, []);
+  assert.deepEqual(doc.images, ["https://old.example/keep.jpg"]);
 
   // An empty stock list (lost by an old app build on a second edit) keeps the saved stock.
   await call("POST", "/update_product", { ...base, pairs_in_stock: [] });
@@ -651,6 +673,30 @@ test("age guide: children's size ranges map to the owner's age groups", () => {
   assert.deepEqual(ages({ ...kid([1]), age_group: "0-8m" }), ["0-8m"], "an age saved on the product wins");
   assert.deepEqual(ages({ ...kid([6, 7, 8, 9, 10], "L", "School Shoes"), age_group: "none" }), [], "\"none\" means no age");
   assert.deepEqual(ages(kid([1, 2, 3, 4, 5], "M", "School Shoes")), ["6-14y"]);
+});
+
+test("photos taken off a product are deleted from UploadThing when it is saved", async (t) => {
+  const deleted = fakeUploadThing(t);
+  const u = (key) => `https://utfs.io/f/${key}`;
+  const base = { brand: "Del", article: "1", category: "Men Casual", color: "Black", mrp: 500, selling_price: 400, show_on_website: true };
+  await FootwearModel.create([
+    { ...base, footwear_id: "del_a", images: [u("main.jpg")], newImages: [u("main.jpg"), u("shared.jpg")],
+      website_media: [{ type: "image", url: u("cut1.png") }, { type: "image", url: u("cut2.png") }], pairs_in_stock: pairs({ 6: [1, 0] }) },
+    { ...base, footwear_id: "del_b", article: "2", newImages: [u("shared.jpg")], pairs_in_stock: pairs({ 6: [1, 0] }) },
+  ]);
+  t.after(() => FootwearModel.deleteMany({ footwear_id: { $in: ["del_a", "del_b"] } }));
+  const save = (body) => call("POST", "/update_product", { ...base, footwear_id: "del_a", pairs_in_stock: pairs({ 6: [1, 0] }), ...body });
+
+  // Nothing removed: nothing deleted (also when the app sends no photo list).
+  await save({});
+  await save({ newImages: [u("main.jpg"), u("shared.jpg")] });
+  assert.deepEqual(deleted, []);
+
+  // Main photos and one website photo taken off; the shared photo is still used by del_b.
+  assert.equal((await save({ newImages: [], website_media: [{ type: "image", url: u("cut2.png") }] })).status, 200);
+  assert.deepEqual(deleted.sort(), ["cut1.png", "main.jpg"]);
+  const a = await FootwearModel.findOne({ footwear_id: "del_a" }).lean();
+  assert.deepEqual([a.images, a.newImages, a.website_media.map((m) => m.url)], [[], [], [u("cut2.png")]]);
 });
 
 test("removing a product's photos unlinks them and deletes unused UploadThing files", async () => {

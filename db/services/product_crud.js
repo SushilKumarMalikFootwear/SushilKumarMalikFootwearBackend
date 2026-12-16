@@ -1,10 +1,20 @@
 const FootwearModel = require("../models/footwear");
+const { deleteUnusedFiles } = require("./file_cleanup");
 
-/** { newImages: [...] } from the app's photo list (empty slots dropped), or {} if none. */
-function photosUpdate(newImages) {
-  if (!Array.isArray(newImages)) return {};
-  const urls = newImages.filter((u) => typeof u === "string" && u.trim()).map((u) => u.trim());
-  return urls.length ? { newImages: urls } : {};
+const PHOTO_FIELDS = { images: 1, newImages: 1, website_media: 1 };
+
+/** Every photo/video address a product shows (app photos and website photos). */
+function photoUrls(doc) {
+  if (!doc) return [];
+  return [...(doc.images || []), ...(doc.newImages || []), ...(doc.website_media || []).map((m) => m && m.url)].filter(
+    (u) => typeof u === "string" && u.trim()
+  );
+}
+
+/** The app's photo list without empty slots, or null if it sent none (then photos are kept). */
+function cleanPhotos(newImages) {
+  if (!Array.isArray(newImages)) return null;
+  return newImages.filter((u) => typeof u === "string" && u.trim()).map((u) => u.trim());
 }
 
 module.exports = {
@@ -295,12 +305,19 @@ module.exports = {
       }
       const extraSet = (websiteUpdate && websiteUpdate.$set) || {};
       const extraUnset = (websiteUpdate && websiteUpdate.$unset) || {};
+      // Photos: the list the app sent (it may be empty: photos are optional). A
+      // photo taken off also leaves the old "images" field, which the website
+      // still reads. No list sent = photos stay as they are.
+      const photos = cleanPhotos(footwearObject.newImages);
+      const before = await FootwearModel.findOne({ footwear_id }, PHOTO_FIELDS).lean();
+      const removedPhotos = photos ? ((before && before.newImages) || []).filter((u) => !photos.includes(u)) : [];
       let update = await FootwearModel.updateOne(
         {
           footwear_id: footwear_id,
         },
         {
           ...(Object.keys(extraUnset).length ? { $unset: extraUnset } : {}),
+          ...(removedPhotos.length ? { $pull: { images: { $in: removedPhotos } } } : {}),
           $set: {
             ...extraSet,
             brand: footwearObject.brand,
@@ -320,11 +337,17 @@ module.exports = {
             rating: footwearObject.rating,
             updated: footwearObject.updated,
             size_description: footwearObject.size_description,
-            // Photos: only when the app sent at least one, so a missing field never wipes them.
-            ...photosUpdate(footwearObject.newImages),
+            ...(photos ? { newImages: photos } : {}),
           },
         }
       );
+      // Photos taken off the product (× in the app) are deleted from UploadThing,
+      // unless another product, poster or order still uses them.
+      if (before) {
+        const after = new Set(photoUrls(await FootwearModel.findOne({ footwear_id }, PHOTO_FIELDS).lean()));
+        const gone = photoUrls(before).filter((u) => !after.has(u));
+        if (gone.length) await deleteUnusedFiles(gone, "Removed product photos");
+      }
       return update;
     } catch (err) {
       console.log("ERROR is : ", err);
