@@ -114,9 +114,10 @@ module.exports = {
       const name = String(req.body.name || "photo.jpg").slice(0, 120);
       const size = Number(req.body.size);
       const type = String(req.body.type || "");
-      const isImage = /^image\/(jpeg|png|webp|gif|heic|heif)$/.test(type);
+      // SVG: podiums in the website settings (the website only shows them as images).
+      const isImage = /^image\/(jpeg|png|webp|gif|heic|heif|svg\+xml)$/.test(type);
       const isVideo = /^video\/(mp4|webm|quicktime)$/.test(type);
-      if (!isImage && !isVideo) return res.status(400).json({ message: "Only photos (JPG, PNG, WEBP) and videos (MP4) can be uploaded." });
+      if (!isImage && !isVideo) return res.status(400).json({ message: "Only photos (JPG, PNG, WEBP, SVG) and videos (MP4) can be uploaded." });
       // Website photos are uploaded as picked (PNG cut-outs keep their transparency).
       const maxBytes = isImage ? 32 * 1024 * 1024 : 64 * 1024 * 1024;
       if (!Number.isFinite(size) || size <= 0 || size > maxBytes) {

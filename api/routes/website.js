@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 const website = require("../../controller/website");
 const posters = require("../../controller/website_posters");
+const settings = require("../../controller/website_settings");
 const authController = require("../../controller/auth");
 const product = require("../../controller/product");
 const { optionalUser, requireUser, requireAdmin, legacyAdminGuard } = require("../../utils/auth");
@@ -42,6 +43,8 @@ router.post(ADMIN.POSTERS, requireAdmin, posters.add);
 router.post(ADMIN.POSTER_ORDER, requireAdmin, posters.reorder); // before POSTER, which would match "order" as an id
 router.post(ADMIN.POSTER, requireAdmin, posters.update);
 router.post(ADMIN.POSTER_DELETE, requireAdmin, posters.remove);
+router.get(ADMIN.SETTINGS, requireAdmin, settings.get);
+router.post(ADMIN.SETTINGS, requireAdmin, settings.save);
 
 // Product-form helpers for the admin app. Same protection as the other
 // existing app endpoints (enforced once ADMIN_AUTH_ENFORCED=true).

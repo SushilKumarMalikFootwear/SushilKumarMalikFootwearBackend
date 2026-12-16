@@ -236,7 +236,11 @@ function buildColour(colourProducts) {
     for (const item of product.website_media || []) {
       if (!item) continue;
       if (item.type === "video") add(item.url, { type: "video", url: item.url });
-      else if (!normal.has(item.url)) add(item.url, { type: "image", url: item.url, podium: true });
+      else if (!normal.has(item.url)) {
+        // The podium's look is filled in from the website settings by applyPodiums().
+        const choice = { podium_id: item.podium_id || null, color_id: item.color_id || null, offset: item.offset ?? null };
+        add(item.url, { type: "image", url: item.url, podium: choice });
+      }
     }
   }
   for (const product of products) {
@@ -506,8 +510,8 @@ function toCard(card) {
       slug: c.slug,
       color: c.color,
       image: (first && first.url) || null,
-      // true: a website cut-out, shown on the podium.
-      podium: Boolean(first && first.podium),
+      // A website cut-out: how to draw its podium ({ svg, color, offset }); false for a normal photo.
+      podium: (first && first.podium) || false,
       in_stock: c.in_stock,
     };
   };
@@ -537,12 +541,38 @@ async function loadSalesByProductId(productIds, now) {
   return map;
 }
 
+/**
+ * Turns each website photo's podium choice into what the website draws:
+ * { svg, color, offset }. svg is null when no podium is set up yet (the website
+ * then draws its built-in cylinder); color is null for the SVG's own colours.
+ */
+function applyPodiums(groups, settings) {
+  const podiums = new Map(settings.podiums.map((p) => [p.id, p]));
+  const colours = new Map(settings.podium_colors.map((c) => [c.id, c]));
+  const fallbackPodium = podiums.get(settings.default_podium_id) || settings.podiums[0] || null;
+  const defaultColour = colours.get(settings.default_color_id) || null;
+  for (const g of groups) {
+    for (const c of g.colors) {
+      for (const m of c.media) {
+        if (!m.podium) continue;
+        const choice = m.podium;
+        const podium = podiums.get(choice.podium_id) || fallbackPodium;
+        const colour = choice.color_id === "original" ? null : colours.get(choice.color_id) || defaultColour;
+        const offset = choice.offset ?? (podium ? podium.default_offset : null) ?? 0;
+        m.podium = { svg: podium ? podium.url : null, color: colour ? colour.hex : null, offset };
+      }
+    }
+  }
+  return groups;
+}
+
 async function getCatalog({ fresh = false } = {}) {
   const now = Date.now();
   if (!fresh && cache.groups && now - cache.at < CACHE_MS) return cache.groups;
   const products = await FootwearModel.find({ show_on_website: true }, SAFE_PROJECTION).lean();
   const sales = await loadSalesByProductId(products.map((p) => p.footwear_id).filter(Boolean), now);
-  const groups = buildCatalog(products, sales, now);
+  const settings = await require("./website_settings").getSettings();
+  const groups = applyPodiums(buildCatalog(products, sales, now), settings);
   cache = { at: now, groups, cards: colourCards(groups) };
   return groups;
 }

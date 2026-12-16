@@ -42,7 +42,18 @@ function cleanMedia(media) {
     const type = item && item.type === "video" ? "video" : "image";
     if (!isHttpUrl(url) || seen.has(url)) continue;
     seen.add(url);
-    result.push({ type, url });
+    const entry = { type, url };
+    // Podium choices of a website photo; anything missing uses the defaults.
+    if (type === "image" && item && typeof item === "object") {
+      const id = (v) => (typeof v === "string" && /^[a-z0-9]{1,40}$/i.test(v) ? v : null);
+      if (id(item.podium_id)) entry.podium_id = item.podium_id;
+      if (id(item.color_id)) entry.color_id = item.color_id;
+      const offset = Number(item.offset);
+      if (item.offset !== null && item.offset !== "" && Number.isFinite(offset)) {
+        entry.offset = Math.round(Math.max(-40, Math.min(40, offset)) * 2) / 2;
+      }
+    }
+    result.push(entry);
     if (result.length >= MAX_MEDIA) break;
   }
   return result;

@@ -141,7 +141,7 @@ test("product list shows one card per in-stock colour and hides internal fields"
   assert.equal(black.price_max, 899, "both size ranges of black are one card");
   assert.deepEqual(black.colors.map((c) => c.color), ["Black", "Navy"]);
   assert.equal(black.colors[0].image, "https://utfs.io/f/black1.jpg");
-  assert.equal(black.colors[0].podium, true, "website photo shown on the podium");
+  assert.deepEqual(black.colors[0].podium, { svg: null, color: null, offset: 0 }, "website photo on the built-in podium");
   assert.equal(navy.colors[0].image, "https://utfs.io/f/navy1.jpg", "no website photo: normal photo");
   assert.equal(navy.colors[0].podium, false);
   assert.ok(black.tags.includes("Super soft"));
@@ -412,6 +412,64 @@ test("home page posters: admin adds, edits, reorders and deletes; customers see 
   assert.deepEqual(await titles(), []);
 });
 
+test("website settings: podiums and colours, chosen per website photo", async () => {
+  const path = "/admin/website-settings";
+  assert.equal((await call("GET", path)).status, 401);
+  assert.equal((await call("POST", path, {}, customerToken)).status, 401);
+  assert.deepEqual((await call("GET", path, null, adminToken)).json.settings,
+    { podiums: [], podium_colors: [], default_podium_id: null, default_color_id: null });
+
+  const cyl = { id: "new1", name: "Cylinder", url: "https://example.com/cyl.svg", default_offset: 3 };
+  const box = { id: "new2", name: "Box", url: "https://example.com/box.svg", default_offset: -2.26 };
+  const cream = { id: "c1", name: "Cream", hex: "#F5EFE6" };
+  const black = { id: "c2", name: "Matte black", hex: "#36383b" };
+  const bad = async (body) => assert.equal((await call("POST", path, body, adminToken)).status, 400);
+  await bad({ podiums: [{ ...cyl, name: " " }] });
+  await bad({ podiums: [{ ...cyl, url: "http://utfs.io/f/cyl.svg" }] });
+  await bad({ podiums: [{ ...cyl, url: "javascript:alert(1)" }] });
+  await bad({ podium_colors: [{ ...cream, hex: "cream" }] });
+
+  let r = await call("POST", path, { podiums: [cyl, box], podium_colors: [cream, black], default_podium_id: "new2", default_color_id: "c1" }, adminToken);
+  assert.equal(r.status, 200);
+  let s = r.json.settings;
+  const [p1, p2] = s.podiums;
+  assert.ok(/^[0-9a-f]{24}$/.test(p1.id), "temporary ids are replaced");
+  assert.equal(p2.default_offset, -2.5, "height rounded to half a percent");
+  assert.equal(s.podium_colors[0].hex, "#f5efe6");
+  assert.equal(s.default_podium_id, p2.id);
+  assert.equal(s.default_color_id, s.podium_colors[0].id);
+
+  const blackPhoto = async () => {
+    const { json } = await call("GET", "/public/products/comfort-7712--black");
+    const colour = json.product.colors.find((c) => c.color === "Black");
+    return colour.media[0].podium;
+  };
+  // No choice on the photo: the default podium, its height and the default colour.
+  assert.deepEqual(await blackPhoto(), { svg: box.url, color: "#f5efe6", offset: -2.5 });
+
+  // The photo's own choice wins.
+  await FootwearModel.updateMany({ footwear_id: { $in: ["black_lo", "black_hi"] } },
+    { $set: { "website_media.0.podium_id": p1.id, "website_media.0.color_id": "original", "website_media.0.offset": 7.5 } });
+  catalog.clearCatalogCache();
+  assert.deepEqual(await blackPhoto(), { svg: cyl.url, color: null, offset: 7.5 });
+  const card = (await call("GET", "/public/products")).json.items.find((c) => c.id === "comfort-7712--black");
+  assert.deepEqual(card.colors[0].podium, { svg: cyl.url, color: null, offset: 7.5 });
+
+  // Saving again keeps the ids; a removed podium falls back to the default one.
+  r = await call("POST", path, { ...s, podiums: [p2], podium_colors: s.podium_colors }, adminToken);
+  s = r.json.settings;
+  assert.deepEqual(s.podiums.map((p) => p.id), [p2.id]);
+  assert.equal(s.default_podium_id, p2.id);
+  assert.deepEqual(await blackPhoto(), { svg: box.url, color: null, offset: 7.5 });
+
+  // Back to no settings for the other tests.
+  await FootwearModel.updateMany({ footwear_id: { $in: ["black_lo", "black_hi"] } },
+    { $unset: { "website_media.0.podium_id": "", "website_media.0.color_id": "", "website_media.0.offset": "" } });
+  s = (await call("POST", path, {}, adminToken)).json.settings;
+  assert.deepEqual(s, { podiums: [], podium_colors: [], default_podium_id: null, default_color_id: null });
+  assert.deepEqual(await blackPhoto(), { svg: null, color: null, offset: 0 });
+});
+
 test("deleting a poster deletes its images from UploadThing, unless they are used elsewhere", async () => {
   const realFetch = global.fetch;
   let deleted = [];
@@ -511,6 +569,17 @@ test("saving a product from the app handles website fields and the first-shown d
   doc = await FootwearModel.findOne({ footwear_id: "red_hidden" }).lean();
   assert.equal(doc.pairs_in_stock.length, base.pairs_in_stock.length, "stock not wiped");
   assert.equal(doc.pairs_in_stock.reduce((s, p) => s + p.quantity, 0), 10);
+
+  // Podium choice of a website photo: kept, with the height limited to 40%.
+  await call("POST", "/update_product", { ...base, website_media: [
+    { type: "image", url: "https://utfs.io/f/red.jpg", podium_id: "abc123", color_id: "original", offset: 55.3 },
+    { type: "image", url: "https://utfs.io/f/red2.jpg", podium_id: "bad id!", offset: "x" },
+  ] });
+  doc = await FootwearModel.findOne({ footwear_id: "red_hidden" }).lean();
+  assert.deepEqual(doc.website_media, [
+    { type: "image", url: "https://utfs.io/f/red.jpg", podium_id: "abc123", color_id: "original", offset: 40 },
+    { type: "image", url: "https://utfs.io/f/red2.jpg" },
+  ]);
 
   // Clearing the website price falls back to the selling price.
   await call("POST", "/update_product", { ...base, website_price: "" });

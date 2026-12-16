@@ -2,15 +2,17 @@
 const PosterModel = require("../models/website_poster");
 const FootwearModel = require("../models/footwear");
 const OrderModel = require("../models/order");
+const SettingsModel = require("../models/website_settings");
 const { fileKey, deleteFiles } = require("../../utils/uploadthing");
 
-// True if a poster, a product or an order still shows this file.
+// True if a poster, a product, an order or a podium still uses this file.
 async function isFileUsed(key) {
   const url = new RegExp(key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   const used = await Promise.all([
     PosterModel.exists({ $or: [{ image: url }, { phone_image: url }] }),
     FootwearModel.exists({ $or: [{ images: url }, { newImages: url }, { "website_media.url": url }] }),
     OrderModel.exists({ "items.image": url }),
+    SettingsModel.exists({ "podiums.url": url }),
   ]);
   return used.some(Boolean);
 }

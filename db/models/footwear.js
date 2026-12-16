@@ -11,6 +11,10 @@ const website_media_schema = new Schema(
   {
     type: { type: SchemaTypes.String, enum: ["image", "video"], default: "image" },
     url: { type: SchemaTypes.String, required: true },
+    // Podium look for a website photo (ids from website_settings). Empty = the defaults.
+    podium_id: { type: SchemaTypes.String },
+    color_id: { type: SchemaTypes.String }, // "original" = the SVG's own colours
+    offset: { type: SchemaTypes.Number }, // shoe height, % of the photo; empty = the podium's default
   },
   { _id: false }
 );

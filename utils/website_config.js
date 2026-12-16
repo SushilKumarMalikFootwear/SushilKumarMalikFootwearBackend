@@ -81,6 +81,7 @@ module.exports = {
       POSTER_ORDER: "/admin/posters/order",
       POSTER: "/admin/posters/:id",
       POSTER_DELETE: "/admin/posters/:id/delete",
+      SETTINGS: "/admin/website-settings",
       GROUP_KEYS: "/get_all_group_keys",
       TAGS: "/get_all_tags",
     },
