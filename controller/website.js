@@ -117,7 +117,8 @@ module.exports = {
       const isImage = /^image\/(jpeg|png|webp|gif|heic|heif)$/.test(type);
       const isVideo = /^video\/(mp4|webm|quicktime)$/.test(type);
       if (!isImage && !isVideo) return res.status(400).json({ message: "Only photos (JPG, PNG, WEBP) and videos (MP4) can be uploaded." });
-      const maxBytes = isImage ? 8 * 1024 * 1024 : 64 * 1024 * 1024;
+      // Website photos are uploaded as picked (PNG cut-outs keep their transparency).
+      const maxBytes = isImage ? 32 * 1024 * 1024 : 64 * 1024 * 1024;
       if (!Number.isFinite(size) || size <= 0 || size > maxBytes) {
         return res.status(400).json({ message: `File is too large. Limit is ${maxBytes / 1024 / 1024} MB.` });
       }

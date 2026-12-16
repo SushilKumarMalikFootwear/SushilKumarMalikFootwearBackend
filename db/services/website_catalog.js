@@ -45,6 +45,8 @@ const SAFE_PROJECTION = {
   age_group: 1,
   group_key: 1,
   website_media: 1,
+  newImages: 1,
+  images: 1,
   tags: 1,
   website_first_shown_at: 1,
   createdAt: 1,
@@ -219,13 +221,27 @@ function buildColour(colourProducts) {
   // The cheapest size range and its own MRP, so "% off" compares like with like.
   const cheapest = priced.filter((s) => s.price > 0).sort((a, b) => a.price - b.price)[0];
 
+  // Website photos first (cut-outs the site shows on a podium), then the app's
+  // normal photos. Website entries that are copies of a normal photo (from the
+  // old "copy current photos" button) count as normal photos.
   const media = [];
   const seen = new Set();
+  const add = (url, item) => {
+    if (typeof url !== "string" || !url || seen.has(url)) return;
+    seen.add(url);
+    media.push(item);
+  };
   for (const product of products) {
+    const normal = new Set([...(product.newImages || []), ...(product.images || [])]);
     for (const item of product.website_media || []) {
-      if (!item || !item.url || seen.has(item.url)) continue;
-      seen.add(item.url);
-      media.push({ type: item.type === "video" ? "video" : "image", url: item.url });
+      if (!item) continue;
+      if (item.type === "video") add(item.url, { type: "video", url: item.url });
+      else if (!normal.has(item.url)) add(item.url, { type: "image", url: item.url, podium: true });
+    }
+  }
+  for (const product of products) {
+    for (const url of [...(product.newImages || []), ...(product.images || [])]) {
+      add(url, { type: "image", url });
     }
   }
 
@@ -483,13 +499,18 @@ function toCard(card) {
   const { _shown_at, _created, _sold, _group, ...pub } = card;
   const selected = card.colors[0];
   const all = _group ? _group.colors : card.colors;
-  const swatch = (c) => ({
-    id: c.id,
-    slug: c.slug,
-    color: c.color,
-    image: (c.media.find((m) => m.type === "image") || {}).url || null,
-    in_stock: c.in_stock,
-  });
+  const swatch = (c) => {
+    const first = c.media.find((m) => m.type === "image");
+    return {
+      id: c.id,
+      slug: c.slug,
+      color: c.color,
+      image: (first && first.url) || null,
+      // true: a website cut-out, shown on the podium.
+      podium: Boolean(first && first.podium),
+      in_stock: c.in_stock,
+    };
+  };
   // This card's colour first, then the group's other colours.
   return { ...pub, colors: [selected, ...all.filter((c) => c.id !== selected.id)].map(swatch) };
 }

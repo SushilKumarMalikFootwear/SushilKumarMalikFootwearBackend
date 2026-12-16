@@ -74,10 +74,13 @@ before(async () => {
     { ...secret, footwear_id: "black_hi", brand: "Comfort", article: "7712 10X11", category: "Men Casual", color: "Black",
       mrp: 1399, selling_price: 950, website_price: 899, group_key: "comfort 7712", show_on_website: true,
       website_first_shown_at: new Date(now - 5 * DAY),
+      // black2 is a copy of a normal photo (old "copy current photos"): not a podium photo.
       website_media: [{ type: "image", url: "https://utfs.io/f/black1.jpg" }, { type: "image", url: "https://utfs.io/f/black2.jpg" }],
+      newImages: ["https://utfs.io/f/black2.jpg", "https://utfs.io/f/black3.jpg"],
       pairs_in_stock: pairs({ 10: [1, 0], 11: [0, 1] }) },
     { ...secret, footwear_id: "navy", brand: "Comfort", article: "7712", category: "Men Casual", color: "Navy",
       mrp: 1299, selling_price: 850, group_key: "Comfort 7712", show_on_website: true,
+      newImages: ["https://utfs.io/f/navy1.jpg"],
       website_first_shown_at: new Date(now - 2 * DAY),
       pairs_in_stock: pairs({ 6: [0, 1], 7: [0, 0] }) },
     { ...secret, footwear_id: "red_hidden", brand: "Comfort", article: "7712", category: "Men Casual", color: "Red",
@@ -138,6 +141,9 @@ test("product list shows one card per in-stock colour and hides internal fields"
   assert.equal(black.price_max, 899, "both size ranges of black are one card");
   assert.deepEqual(black.colors.map((c) => c.color), ["Black", "Navy"]);
   assert.equal(black.colors[0].image, "https://utfs.io/f/black1.jpg");
+  assert.equal(black.colors[0].podium, true, "website photo shown on the podium");
+  assert.equal(navy.colors[0].image, "https://utfs.io/f/navy1.jpg", "no website photo: normal photo");
+  assert.equal(navy.colors[0].podium, false);
   assert.ok(black.tags.includes("Super soft"));
   assert.equal(flex.id, "kids-flex--blue");
   assert.equal(flex.in_stock, true);
@@ -166,7 +172,9 @@ test("product detail merges size ranges of the same colour and lists all colours
   assert.equal(black.price_min, 799);
   assert.equal(black.price_min_mrp, 1299);
   assert.deepEqual([black.mrp_min, black.mrp_max], [1299, 1399]);
-  assert.deepEqual(black.media.map((m) => m.url), ["https://utfs.io/f/black1.jpg", "https://utfs.io/f/black2.jpg"]);
+  // Website photos first, then normal photos; copies appear once, as normal photos.
+  assert.deepEqual(black.media.map((m) => m.url), ["https://utfs.io/f/black1.jpg", "https://utfs.io/f/black2.jpg", "https://utfs.io/f/black3.jpg"]);
+  assert.deepEqual(black.media.map((m) => Boolean(m.podium)), [true, false, false]);
   const navy = json.product.colors.find((c) => c.color === "Navy");
   assert.equal(navy.sizes[0].price, 850, "falls back to selling price");
   assert.ok(!json.product.colors.some((c) => c.color === "Red"), "hidden product must not appear");
