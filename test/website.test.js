@@ -215,6 +215,22 @@ test("filters and search", async () => {
   assert.equal((await call("GET", "/public/products?category=kids%20sports")).json.items[0].id, "kids-flex--blue");
 });
 
+test("search puts products with a website (podium) photo first, unless sorted by price", () => {
+  const now = Date.now();
+  const make = (i, daysAgo, price, website) => ({
+    footwear_id: `s${i}`, brand: "B", article: `GOLA ${i}`, color: "black", selling_price: price,
+    show_on_website: true, website_first_shown_at: new Date(now - daysAgo * DAY), createdAt: new Date(now - daysAgo * DAY),
+    pairs_in_stock: [{ size: "7", available_at: "HOME", quantity: 1 }],
+    website_media: website ? [{ type: "image", url: `https://utfs.io/f/web-${i}.png` }] : [],
+  });
+  // s1 is the newest but has no website photo; s2 is older with one.
+  const cards = catalog.colourCards(catalog.buildCatalog([make(1, 1, 300, false), make(2, 5, 500, true)], {}, now));
+  const order = (q) => catalog.queryCatalog(cards, q).items.map((c) => c.article);
+  assert.deepEqual(order({ q: "gola" }), ["GOLA 2", "GOLA 1"]);
+  assert.deepEqual(order({ q: "gola", sort: "price_asc" }), ["GOLA 1", "GOLA 2"]);
+  assert.deepEqual(order({}), ["GOLA 1", "GOLA 2"], "without a search, the normal order stays");
+});
+
 test("new arrival queue keeps at least 10 and includes everything from the last 30 days", () => {
   const now = Date.now();
   const make = (i, daysAgo) => ({

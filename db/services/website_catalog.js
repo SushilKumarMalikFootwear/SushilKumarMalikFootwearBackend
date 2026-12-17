@@ -410,6 +410,11 @@ const SORTS = {
   top_selling: (a, b) => b._sold - a._sold || b._shown_at - a._shown_at,
 };
 
+/** True if a colour of this group (or card) has a website cut-out photo. */
+function hasPodiumPhoto(group) {
+  return group.colors.some((c) => c.media.some((m) => m.type === "image" && m.podium));
+}
+
 /** Filters, sorts and paginates groups. Out-of-stock groups always go last. */
 function queryCatalog(groups, query = {}) {
   let list = groups;
@@ -436,7 +441,11 @@ function queryCatalog(groups, query = {}) {
   if (query.max_price) list = list.filter((g) => g.price_min == null || g.price_min <= Number(query.max_price));
 
   const sorter = SORTS[query.sort] || SORTS.featured;
-  list = [...list].sort((a, b) => Number(b.in_stock) - Number(a.in_stock) || sorter(a, b));
+  // In search results, products with a website (podium) photo come first, unless
+  // the shopper asked for a price order.
+  const podiumFirst = Boolean(query.q) && !String(query.sort || "").startsWith("price_");
+  const podium = (g) => (podiumFirst && hasPodiumPhoto(g) ? 1 : 0);
+  list = [...list].sort((a, b) => Number(b.in_stock) - Number(a.in_stock) || podium(b) - podium(a) || sorter(a, b));
 
   const limit = Math.min(Math.max(parseInt(query.limit, 10) || 24, 1), 60);
   const page = Math.max(parseInt(query.page, 10) || 1, 1);
