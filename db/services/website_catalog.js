@@ -221,10 +221,11 @@ function buildColour(colourProducts) {
   // The cheapest size range and its own MRP, so "% off" compares like with like.
   const cheapest = priced.filter((s) => s.price > 0).sort((a, b) => a.price - b.price)[0];
 
-  // Website photos first (cut-outs the site shows on a podium), then the app's
-  // normal photos. Website entries that are copies of a normal photo (from the
+  // Website photos first (cut-outs the site shows on a podium, unless the photo
+  // has podium: false), then the app's normal photos. Website entries that are copies of a normal photo (from the
   // old "copy current photos" button) count as normal photos.
   const media = [];
+  let websitePhoto = false;
   const seen = new Set();
   const add = (url, item) => {
     if (typeof url !== "string" || !url || seen.has(url)) return;
@@ -237,6 +238,11 @@ function buildColour(colourProducts) {
       if (!item) continue;
       if (item.type === "video") add(item.url, { type: "video", url: item.url });
       else if (!normal.has(item.url)) {
+        websitePhoto = true;
+        if (item.podium === false) {
+          add(item.url, { type: "image", url: item.url });
+          continue;
+        }
         // The podium's look is filled in from the website settings by applyPodiums().
         const choice = { podium_id: item.podium_id || null, color_id: item.color_id || null, offset: item.offset ?? null };
         add(item.url, { type: "image", url: item.url, podium: choice });
@@ -267,6 +273,7 @@ function buildColour(colourProducts) {
     age_groups: ageGroupsIn(sizeList),
     // Every category this colour's products are in (an article can mix child and adult sizes).
     _categories: categories,
+    _website_photo: websitePhoto,
     // A colour counts as "shown" from when its first product went live.
     _first_shown: shownTimes.length ? Math.min(...shownTimes) : 0,
     _created: Math.max(0, ...products.map((p) => timeOf(p.createdAt))),
@@ -410,9 +417,9 @@ const SORTS = {
   top_selling: (a, b) => b._sold - a._sold || b._shown_at - a._shown_at,
 };
 
-/** True if a colour of this group (or card) has a website cut-out photo. */
-function hasPodiumPhoto(group) {
-  return group.colors.some((c) => c.media.some((m) => m.type === "image" && m.podium));
+/** True if a colour of this group (or card) has a website photo, with or without a podium. */
+function hasWebsitePhoto(group) {
+  return group.colors.some((c) => c._website_photo);
 }
 
 /** Filters, sorts and paginates groups. Out-of-stock groups always go last. */
@@ -441,11 +448,11 @@ function queryCatalog(groups, query = {}) {
   if (query.max_price) list = list.filter((g) => g.price_min == null || g.price_min <= Number(query.max_price));
 
   const sorter = SORTS[query.sort] || SORTS.featured;
-  // In search results, products with a website (podium) photo come first, unless
+  // In search results, products with a website photo come first, unless
   // the shopper asked for a price order.
-  const podiumFirst = Boolean(query.q) && !String(query.sort || "").startsWith("price_");
-  const podium = (g) => (podiumFirst && hasPodiumPhoto(g) ? 1 : 0);
-  list = [...list].sort((a, b) => Number(b.in_stock) - Number(a.in_stock) || podium(b) - podium(a) || sorter(a, b));
+  const websiteFirst = Boolean(query.q) && !String(query.sort || "").startsWith("price_");
+  const website = (g) => (websiteFirst && hasWebsitePhoto(g) ? 1 : 0);
+  list = [...list].sort((a, b) => Number(b.in_stock) - Number(a.in_stock) || website(b) - website(a) || sorter(a, b));
 
   const limit = Math.min(Math.max(parseInt(query.limit, 10) || 24, 1), 60);
   const page = Math.max(parseInt(query.page, 10) || 1, 1);
@@ -501,7 +508,7 @@ function findProduct(groups, rawId) {
 }
 
 // Public shapes: strip internal fields.
-function publicColour({ _first_shown, _created, _categories, ...c }) {
+function publicColour({ _first_shown, _created, _categories, _website_photo, ...c }) {
   return c;
 }
 function toDetail(group) {

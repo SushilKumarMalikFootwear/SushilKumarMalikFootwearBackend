@@ -11,6 +11,8 @@ const website_media_schema = new Schema(
   {
     type: { type: SchemaTypes.String, enum: ["image", "video"], default: "image" },
     url: { type: SchemaTypes.String, required: true },
+    // false = the website shows this photo without a podium. Empty = on a podium.
+    podium: { type: SchemaTypes.Boolean },
     // Podium look for a website photo (ids from website_settings). Empty = the defaults.
     podium_id: { type: SchemaTypes.String },
     color_id: { type: SchemaTypes.String }, // "original" = the SVG's own colours

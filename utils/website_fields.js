@@ -46,6 +46,7 @@ function cleanMedia(media) {
     // Podium choices of a website photo; anything missing uses the defaults.
     if (type === "image" && item && typeof item === "object") {
       const id = (v) => (typeof v === "string" && /^[a-z0-9]{1,40}$/i.test(v) ? v : null);
+      if (item.podium === false) entry.podium = false; // shown without a podium
       if (id(item.podium_id)) entry.podium_id = item.podium_id;
       if (id(item.color_id)) entry.color_id = item.color_id;
       const offset = Number(item.offset);

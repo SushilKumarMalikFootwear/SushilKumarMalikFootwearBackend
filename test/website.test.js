@@ -215,7 +215,7 @@ test("filters and search", async () => {
   assert.equal((await call("GET", "/public/products?category=kids%20sports")).json.items[0].id, "kids-flex--blue");
 });
 
-test("search puts products with a website (podium) photo first, unless sorted by price", () => {
+test("search puts products with a website photo first, unless sorted by price", () => {
   const now = Date.now();
   const make = (i, daysAgo, price, website) => ({
     footwear_id: `s${i}`, brand: "B", article: `GOLA ${i}`, color: "black", selling_price: price,
@@ -229,6 +229,43 @@ test("search puts products with a website (podium) photo first, unless sorted by
   assert.deepEqual(order({ q: "gola" }), ["GOLA 2", "GOLA 1"]);
   assert.deepEqual(order({ q: "gola", sort: "price_asc" }), ["GOLA 1", "GOLA 2"]);
   assert.deepEqual(order({}), ["GOLA 1", "GOLA 2"], "without a search, the normal order stays");
+});
+
+test("a website photo with podium: false is shown first, but without a podium", async () => {
+  const { cleanMedia } = require("../utils/website_fields");
+  assert.deepEqual(cleanMedia([
+    { type: "image", url: "https://utfs.io/f/a.png", podium: false },
+    { type: "image", url: "https://utfs.io/f/b.png", podium: true },
+  ]), [{ type: "image", url: "https://utfs.io/f/a.png", podium: false }, { type: "image", url: "https://utfs.io/f/b.png" }]);
+
+  // Saved through the database model, so the schema keeps the choice too.
+  const ids = { footwear_id: { $in: ["black_lo", "black_hi"] } };
+  const load = async () => {
+    catalog.clearCatalogCache();
+    const detail = (await call("GET", "/public/products/comfort-7712--black")).json.product.colors.find((c) => c.color === "Black");
+    const card = (await call("GET", "/public/products?q=comfort")).json.items.find((c) => c.id === "comfort-7712--black");
+    return { detail, card };
+  };
+  await FootwearModel.updateMany(ids, { $set: { "website_media.0.podium": false } });
+  const { detail, card } = await load();
+  assert.equal(detail.media[0].url, "https://utfs.io/f/black1.jpg", "still the main photo");
+  assert.ok(detail.media.every((m) => !m.podium));
+  assert.equal(card.colors[0].podium, false);
+  assert.ok(!("_website_photo" in detail), "internal field stripped");
+
+  await FootwearModel.updateMany(ids, { $unset: { "website_media.0.podium": "" } });
+  assert.ok((await load()).detail.media[0].podium, "no choice saved: on a podium, as before");
+
+  // It still counts as a website photo in the search order.
+  const now = Date.now();
+  const make = (i, daysAgo, media) => ({
+    footwear_id: `p${i}`, brand: "B", article: `GOLA ${i}`, color: "black", selling_price: 300,
+    show_on_website: true, website_first_shown_at: new Date(now - daysAgo * DAY), createdAt: new Date(now - daysAgo * DAY),
+    pairs_in_stock: [{ size: "7", available_at: "HOME", quantity: 1 }], website_media: media,
+  });
+  const cards = catalog.colourCards(catalog.buildCatalog(
+    [make(1, 1, []), make(2, 5, [{ type: "image", url: "https://utfs.io/f/w.png", podium: false }])], {}, now));
+  assert.deepEqual(catalog.queryCatalog(cards, { q: "gola" }).items.map((c) => c.article), ["GOLA 2", "GOLA 1"]);
 });
 
 test("new arrival queue keeps at least 10 and includes everything from the last 30 days", () => {
