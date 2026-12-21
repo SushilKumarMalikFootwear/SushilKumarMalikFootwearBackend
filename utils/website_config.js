@@ -36,7 +36,7 @@ module.exports = {
   ORDER_STATUSES: ["NEW", "CONFIRMED", "DELIVERED", "CANCELLED"],
   MAX_DELIVERY_CHARGE: 5000, // rupees; guards against typing mistakes
   MAX_ORDER_ITEMS: 20,
-  MAX_QUANTITY_PER_ITEM: 10,
+  MAX_QUANTITY_PER_ITEM: 3, // per product and size (owner, 2026-12-21); same as MAX_QTY on the website
 
   // Home page poster carousel. What a poster can open when tapped.
   MAX_POSTERS: 20,

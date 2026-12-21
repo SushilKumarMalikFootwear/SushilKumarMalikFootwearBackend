@@ -7,9 +7,10 @@ const { deleteUnusedFiles } = require("./file_cleanup");
 
 const MAX_PODIUMS = 30;
 const MAX_COLOURS = 50;
+const MAX_CATEGORY_PHOTOS = 100;
 const MAX_OFFSET = 40; // % of the photo's height, either way
 
-const EMPTY = { podiums: [], podium_colors: [], default_podium_id: null, default_color_id: null };
+const EMPTY = { podiums: [], podium_colors: [], default_podium_id: null, default_color_id: null, category_photos: [] };
 
 function toJson(doc) {
   if (!doc) return { ...EMPTY };
@@ -18,6 +19,7 @@ function toJson(doc) {
     podium_colors: (doc.podium_colors || []).map((c) => ({ id: String(c._id), name: c.name, hex: c.hex })),
     default_podium_id: doc.default_podium_id || null,
     default_color_id: doc.default_color_id || null,
+    category_photos: (doc.category_photos || []).map((c) => ({ category: c.category, footwear_id: c.footwear_id })),
   };
 }
 
@@ -34,13 +36,25 @@ function idFor(raw, existingIds) {
   return id && existingIds.has(id) ? new mongoose.Types.ObjectId(id) : new mongoose.Types.ObjectId();
 }
 
+/** One product per category; incomplete rows are dropped. */
+function cleanCategoryPhotos(list) {
+  if (list.length > MAX_CATEGORY_PHOTOS) throw badRequest(`Up to ${MAX_CATEGORY_PHOTOS} category photos.`);
+  const byCategory = new Map();
+  for (const row of list) {
+    const category = cleanText(row?.category, 60);
+    const footwear_id = cleanText(row?.footwear_id, 100);
+    if (category && footwear_id) byCategory.set(category.toLowerCase(), { category, footwear_id });
+  }
+  return [...byCategory.values()];
+}
+
 async function getSettings() {
   return toJson(await SettingsModel.findOne({ key: "main" }).lean());
 }
 
 /**
  * Replaces the settings with `body` ({ podiums, podium_colors, default_podium_id,
- * default_color_id }). Podium SVGs that are no longer used are deleted from UploadThing.
+ * default_color_id, category_photos }). Podium SVGs that are no longer used are deleted from UploadThing.
  */
 async function saveSettings(body) {
   const current = await SettingsModel.findOne({ key: "main" }).lean();
@@ -81,6 +95,8 @@ async function saveSettings(body) {
     default_podium_id: pick(body?.default_podium_id, podiumIdMap) || (podiums[0] ? String(podiums[0]._id) : null),
     default_color_id: pick(body?.default_color_id, colourIdMap),
   };
+  // Older admin apps don't send this: keep what is saved.
+  if (Array.isArray(body?.category_photos)) doc.category_photos = cleanCategoryPhotos(body.category_photos);
   const saved = await SettingsModel.findOneAndUpdate({ key: "main" }, { $set: doc }, { upsert: true, returnDocument: "after", lean: true });
 
   const kept = new Set(podiums.map((p) => p.url));

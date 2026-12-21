@@ -274,6 +274,7 @@ function buildColour(colourProducts) {
     // Every category this colour's products are in (an article can mix child and adult sizes).
     _categories: categories,
     _website_photo: websitePhoto,
+    _skus: products.map((p) => p.footwear_id),
     // A colour counts as "shown" from when its first product went live.
     _first_shown: shownTimes.length ? Math.min(...shownTimes) : 0,
     _created: Math.max(0, ...products.map((p) => timeOf(p.createdAt))),
@@ -449,8 +450,8 @@ function queryCatalog(groups, query = {}) {
 
   const sorter = SORTS[query.sort] || SORTS.featured;
   // In search results, products with a website photo come first, unless
-  // the shopper asked for a price order.
-  const websiteFirst = Boolean(query.q) && !String(query.sort || "").startsWith("price_");
+  // the shopper asked for a price order. The admin's photo picker asks for it too.
+  const websiteFirst = (Boolean(query.q) || query.photos === "first") && !String(query.sort || "").startsWith("price_");
   const website = (g) => (websiteFirst && hasWebsitePhoto(g) ? 1 : 0);
   list = [...list].sort((a, b) => Number(b.in_stock) - Number(a.in_stock) || website(b) - website(a) || sorter(a, b));
 
@@ -508,7 +509,7 @@ function findProduct(groups, rawId) {
 }
 
 // Public shapes: strip internal fields.
-function publicColour({ _first_shown, _created, _categories, _website_photo, ...c }) {
+function publicColour({ _first_shown, _created, _categories, _website_photo, _skus, ...c }) {
   return c;
 }
 function toDetail(group) {
@@ -537,7 +538,7 @@ function toCard(card) {
 
 // ---- Loading (with a short in-memory cache) ----
 const CACHE_MS = 60 * 1000;
-let cache = { at: 0, groups: null, cards: null };
+let cache = { at: 0, groups: null, cards: null, categoryPhotos: {} };
 
 async function loadSalesByProductId(productIds, now) {
   if (!productIds.length) return {};
@@ -589,8 +590,35 @@ async function getCatalog({ fresh = false } = {}) {
   const sales = await loadSalesByProductId(products.map((p) => p.footwear_id).filter(Boolean), now);
   const settings = await require("./website_settings").getSettings();
   const groups = applyPodiums(buildCatalog(products, sales, now), settings);
-  cache = { at: now, groups, cards: colourCards(groups) };
+  cache = { at: now, groups, cards: colourCards(groups), categoryPhotos: categoryPhotosFrom(groups, settings) };
   return groups;
+}
+
+/** A product's main photo as the website shows it, or null if it is not on the website now. */
+function photoOfProduct(groups, footwearId) {
+  for (const g of groups) {
+    for (const c of g.colors) {
+      if (!c._skus.includes(footwearId)) continue;
+      const first = c.media.find((m) => m.type === "image");
+      return first ? { name: `${c.name} · ${c.color}`, image: first.url, podium: first.podium || false } : null;
+    }
+  }
+  return null;
+}
+
+/** The owner's category photos: { "School Shoes": { image, podium } }. Products not on the website are left out. */
+function categoryPhotosFrom(groups, settings) {
+  const result = {};
+  for (const { category, footwear_id } of settings.category_photos) {
+    const photo = photoOfProduct(groups, footwear_id);
+    if (photo) result[category] = { image: photo.image, podium: photo.podium };
+  }
+  return result;
+}
+
+async function getCategoryPhotos() {
+  await getCatalog();
+  return cache.categoryPhotos;
 }
 
 /** Cached list entries, one per colour. */
@@ -600,7 +628,7 @@ async function getCards(options) {
 }
 
 function clearCatalogCache() {
-  cache = { at: 0, groups: null, cards: null };
+  cache = { at: 0, groups: null, cards: null, categoryPhotos: {} };
 }
 
 function filtersFrom(groups) {
@@ -646,6 +674,8 @@ module.exports = {
   toDetail,
   getCatalog,
   getCards,
+  getCategoryPhotos,
+  photoOfProduct,
   colourCards,
   findProduct,
   clearCatalogCache,

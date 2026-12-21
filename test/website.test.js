@@ -483,7 +483,7 @@ test("website settings: podiums and colours, chosen per website photo", async ()
   assert.equal((await call("GET", path)).status, 401);
   assert.equal((await call("POST", path, {}, customerToken)).status, 401);
   assert.deepEqual((await call("GET", path, null, adminToken)).json.settings,
-    { podiums: [], podium_colors: [], default_podium_id: null, default_color_id: null });
+    { podiums: [], podium_colors: [], default_podium_id: null, default_color_id: null, category_photos: [] });
 
   const cyl = { id: "new1", name: "Cylinder", url: "https://example.com/cyl.svg", default_offset: 3 };
   const box = { id: "new2", name: "Box", url: "https://example.com/box.svg", default_offset: -2.26 };
@@ -532,8 +532,44 @@ test("website settings: podiums and colours, chosen per website photo", async ()
   await FootwearModel.updateMany({ footwear_id: { $in: ["black_lo", "black_hi"] } },
     { $unset: { "website_media.0.podium_id": "", "website_media.0.color_id": "", "website_media.0.offset": "" } });
   s = (await call("POST", path, {}, adminToken)).json.settings;
-  assert.deepEqual(s, { podiums: [], podium_colors: [], default_podium_id: null, default_color_id: null });
+  assert.deepEqual(s, { podiums: [], podium_colors: [], default_podium_id: null, default_color_id: null, category_photos: [] });
   assert.deepEqual(await blackPhoto(), { svg: null, color: null, offset: 0 });
+});
+
+test("a category photo is the chosen product's website photo", async () => {
+  const path = "/admin/website-settings";
+  const save = async (body) => (await call("POST", path, body, adminToken)).json.settings;
+  const shown = async () => (await call("GET", "/public/filters")).json.category_photos;
+  assert.deepEqual(await shown(), {});
+
+  // One row per category; the last one wins and incomplete rows are dropped.
+  let s = await save({ category_photos: [
+    { category: "Men Casual", footwear_id: "navy" },
+    { category: "men casual", footwear_id: "black_hi" },
+    { category: "Kids Sports", footwear_id: "" },
+  ] });
+  assert.equal(s.category_photos.length, 1);
+  assert.equal(s.category_photos[0].photo.image, "https://utfs.io/f/black1.jpg");
+  assert.deepEqual(await shown(), { "men casual": { image: "https://utfs.io/f/black1.jpg", podium: { svg: null, color: null, offset: 0 } } });
+
+  // An older admin app that doesn't send the field keeps the choice.
+  s = await save({});
+  assert.equal(s.category_photos.length, 1);
+
+  // A product that isn't on the website: the app is told, the website picks its own photo.
+  s = await save({ category_photos: [{ category: "Men Casual", footwear_id: "red_hidden" }] });
+  assert.equal(s.category_photos[0].photo, null);
+  assert.deepEqual(await shown(), {});
+  assert.deepEqual((await save({ category_photos: [] })).category_photos, []);
+});
+
+test("an order can have up to 3 pairs of one size, and other sizes on top", async () => {
+  const { MAX_QUANTITY_PER_ITEM } = require("../utils/website_config");
+  assert.equal(MAX_QUANTITY_PER_ITEM, 3);
+  const body = { name: "Asha", phone: "9812345678", address: { line1: "1 Street", city: "Gurugram", pincode: "122001" } };
+  const four = await call("POST", "/public/orders", { ...body, items: [{ sku: "black_lo", size: "8", quantity: 4 }] });
+  assert.equal(four.status, 400);
+  assert.match(four.json.message, /between 1 and 3/);
 });
 
 test("deleting a poster deletes its images from UploadThing, unless they are used elsewhere", async () => {

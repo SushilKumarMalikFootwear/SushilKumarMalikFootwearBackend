@@ -22,6 +22,15 @@ const podiumColourSchema = new Schema(
   { _id: true }
 );
 
+// The product whose photo stands for a category on the home page.
+const categoryPhotoSchema = new Schema(
+  {
+    category: { type: SchemaTypes.String, required: true },
+    footwear_id: { type: SchemaTypes.String, required: true },
+  },
+  { _id: false }
+);
+
 // Website settings. There is one document, with key "main".
 const settingsSchema = new Schema(
   {
@@ -31,6 +40,8 @@ const settingsSchema = new Schema(
     // Used by website photos that don't choose their own.
     default_podium_id: { type: SchemaTypes.String, default: null },
     default_color_id: { type: SchemaTypes.String, default: null },
+    // Categories not listed here get a photo automatically.
+    category_photos: { type: [categoryPhotoSchema], default: [] },
   },
   { timestamps: true }
 );

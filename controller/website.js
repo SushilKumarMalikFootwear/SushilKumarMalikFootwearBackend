@@ -34,7 +34,7 @@ module.exports = {
     try {
       const groups = await catalog.getCatalog();
       res.set("Cache-Control", "public, max-age=300");
-      res.json(catalog.filtersFrom(groups));
+      res.json({ ...catalog.filtersFrom(groups), category_photos: await catalog.getCategoryPhotos() });
     } catch (err) {
       next(err);
     }
