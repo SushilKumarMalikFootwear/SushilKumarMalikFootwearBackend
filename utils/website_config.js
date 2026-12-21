@@ -75,6 +75,8 @@ module.exports = {
       ORDERS: "/admin/orders",
       ORDER_STATUS: "/admin/orders/:order_no/status",
       ORDER_DELIVERY: "/admin/orders/:order_no/delivery",
+      PUSH_DEVICES: "/admin/push-devices",
+      PUSH_DEVICE_DELETE: "/admin/push-devices/delete",
       PRODUCT_REMOVE_PHOTOS: "/admin/products/:footwear_id/remove-photos",
       UPLOAD_PRESIGN: "/admin/uploads/presign",
       POSTERS: "/admin/posters",

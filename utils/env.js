@@ -1,4 +1,5 @@
-// Every setting the backend needs. All are required: there are no built-in
+// Every setting the backend needs (FIREBASE_SERVICE_ACCOUNT, for order
+// notifications, is optional and not listed). All of these are required: there are no built-in
 // fallbacks, so a missing setting stops the server with a clear message
 // instead of quietly running in a half-working state.
 //

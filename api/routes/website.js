@@ -36,6 +36,8 @@ router.get(AUTH.MY_ORDERS, requireUser, authController.myOrders);
 router.get(ADMIN.ORDERS, requireAdmin, website.adminListOrders);
 router.post(ADMIN.ORDER_STATUS, requireAdmin, website.adminUpdateStatus);
 router.post(ADMIN.ORDER_DELIVERY, requireAdmin, website.adminSetDelivery);
+router.post(ADMIN.PUSH_DEVICES, requireAdmin, website.adminAddPushDevice);
+router.post(ADMIN.PUSH_DEVICE_DELETE, requireAdmin, website.adminRemovePushDevice);
 router.post(ADMIN.PRODUCT_REMOVE_PHOTOS, requireAdmin, website.adminRemoveProductPhotos);
 router.post(ADMIN.UPLOAD_PRESIGN, requireAdmin, website.presignUpload);
 router.get(ADMIN.POSTERS, requireAdmin, posters.adminList);

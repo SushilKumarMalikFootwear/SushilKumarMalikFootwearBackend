@@ -59,6 +59,7 @@ before(async () => {
   process.env.UPLOADTHING_SECRET = "sk_test_not_real";
   process.env.WHATSAPP_NUMBER = "919213517228";
   process.env.ADMIN_AUTH_ENFORCED = "false";
+  process.env.FIREBASE_SERVICE_ACCOUNT = "";
 
   // Fake mailbox: capture codes instead of sending email.
   require("../utils/mailer").useTransportForTests({
@@ -570,6 +571,84 @@ test("an order can have up to 3 pairs of one size, and other sizes on top", asyn
   const four = await call("POST", "/public/orders", { ...body, items: [{ sku: "black_lo", size: "8", quantity: 4 }] });
   assert.equal(four.status, 400);
   assert.match(four.json.message, /between 1 and 3/);
+});
+
+test("a new order sends a notification to the admins' phones", async (t) => {
+  const PushDevice = require("../db/models/push_device");
+  const { privateKey } = require("node:crypto").generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+    privateKeyEncoding: { type: "pkcs8", format: "pem" },
+    publicKeyEncoding: { type: "spki", format: "pem" },
+  });
+  // Fake Firebase: "uninstalled" is a phone without the app, "broken" fails.
+  const realFetch = global.fetch;
+  const sent = [];
+  let loginFails = true;
+  global.fetch = async (url, options) => {
+    if (String(url).startsWith("https://oauth2.googleapis.com/")) {
+      return loginFails ? new Response("no", { status: 401 }) : Response.json({ access_token: "fake", expires_in: 3600 });
+    }
+    if (!String(url).startsWith("https://fcm.googleapis.com/")) return realFetch(url, options);
+    assert.equal(url, "https://fcm.googleapis.com/v1/projects/test-project/messages:send");
+    assert.equal(options.headers.Authorization, "Bearer fake");
+    const { message } = JSON.parse(options.body);
+    if (message.token === "uninstalled") return new Response('{"error":{"details":[{"errorCode":"UNREGISTERED"}]}}', { status: 404 });
+    if (message.token === "broken") return new Response("error", { status: 500 });
+    sent.push(message);
+    return Response.json({ name: "ok" });
+  };
+  t.after(async () => {
+    global.fetch = realFetch;
+    process.env.FIREBASE_SERVICE_ACCOUNT = "";
+    await PushDevice.deleteMany({});
+  });
+
+  const order = async () => {
+    const res = await realFetch(`${base}/public/orders`, {
+      method: "POST",
+      // Another connection, so these orders don't use up the other tests' hourly limit.
+      headers: { "Content-Type": "application/json", "X-Forwarded-For": "203.0.113.7" },
+      body: JSON.stringify({
+        name: "Meena", phone: "9812345678", address: { line1: "1 Street", city: "Gurugram", pincode: "122001" },
+        items: [{ sku: "black_lo", size: "8", quantity: 2 }],
+      }),
+    });
+    assert.equal(res.status, 201);
+    return (await res.json()).order;
+  };
+  const tokens = async () => (await PushDevice.find().lean()).map((d) => d.token).sort();
+
+  // Only admins can register a phone; registering again doesn't add it twice.
+  assert.equal((await call("POST", "/admin/push-devices", { token: "phone" })).status, 401);
+  assert.equal((await call("POST", "/admin/push-devices", { token: "phone" }, customerToken)).status, 401);
+  assert.equal((await call("POST", "/admin/push-devices", { token: { $ne: 1 } }, adminToken)).status, 400);
+  for (const token of ["phone", "phone", "uninstalled", "broken"]) {
+    assert.equal((await call("POST", "/admin/push-devices", { token }, adminToken)).status, 200);
+  }
+  await PushDevice.create({ token: "former-admin", email: "former@example.com" });
+  assert.deepEqual(await tokens(), ["broken", "former-admin", "phone", "uninstalled"]);
+
+  // A missing or wrong key, or Firebase being down, never stops an order.
+  await order();
+  for (const bad of ["not json", "{}", JSON.stringify({ project_id: "p", client_email: "e", private_key: "bad" })]) {
+    process.env.FIREBASE_SERVICE_ACCOUNT = bad;
+    await order();
+  }
+  process.env.FIREBASE_SERVICE_ACCOUNT = JSON.stringify({ project_id: "test-project", client_email: "x@test", private_key: privateKey });
+  await order();
+  assert.equal(sent.length, 0);
+
+  loginFails = false;
+  const placed = await order();
+  assert.equal(sent.length, 1, "only the admin's working phone");
+  assert.equal(sent[0].token, "phone");
+  assert.equal(sent[0].notification.title, "New order from Meena");
+  assert.equal(sent[0].notification.body, `2 pairs · ₹1,598 · ${placed.order_no}`);
+  assert.equal(sent[0].android.notification.tag, placed.order_no);
+  assert.deepEqual(await tokens(), ["broken", "former-admin", "phone"], "the uninstalled app is forgotten");
+
+  await call("POST", "/admin/push-devices/delete", { token: "phone" }, adminToken);
+  assert.ok(!(await tokens()).includes("phone"), "logged out");
 });
 
 test("deleting a poster deletes its images from UploadThing, unless they are used elsewhere", async () => {

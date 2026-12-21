@@ -1,5 +1,6 @@
 const Order = require("../models/order");
 const catalog = require("./website_catalog");
+const { notifyNewOrder } = require("./order_alerts");
 const cfg = require("../../utils/website_config");
 const { cleanText, cleanPhone, cleanAddress } = require("../../utils/validation");
 
@@ -157,6 +158,7 @@ async function placeOrder(body, user) {
   }
 
   const plain = order.toObject();
+  await notifyNewOrder(plain);
   return {
     order: {
       order_no: plain.order_no,

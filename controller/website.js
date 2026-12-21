@@ -1,5 +1,6 @@
 const catalog = require("../db/services/website_catalog");
 const orders = require("../db/services/website_orders");
+const alerts = require("../db/services/order_alerts");
 const { removeProductPhotos } = require("../db/services/product_photos");
 const cfg = require("../utils/website_config");
 
@@ -92,6 +93,30 @@ module.exports = {
       res.json({ order });
     } catch (err) {
       if (err.status) return res.status(err.status).json({ message: err.message });
+      next(err);
+    }
+  },
+
+  // POST /admin/push-devices  { token }  (this phone gets new-order notifications)
+  async adminAddPushDevice(req, res, next) {
+    try {
+      const token = req.body.token;
+      if (typeof token !== "string" || !token || token.length > 4096) {
+        return res.status(400).json({ message: "The phone's notification token is missing." });
+      }
+      await alerts.addDevice(token, req.user.email);
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  // POST /admin/push-devices/delete  { token }  (on logout)
+  async adminRemovePushDevice(req, res, next) {
+    try {
+      await alerts.removeDevice(String(req.body.token || ""));
+      res.json({ ok: true });
+    } catch (err) {
       next(err);
     }
   },

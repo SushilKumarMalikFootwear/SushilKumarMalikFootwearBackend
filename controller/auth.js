@@ -3,6 +3,7 @@ const Otp = require("../db/models/otp");
 const Order = require("../db/models/order");
 const cfg = require("../utils/website_config");
 const auth = require("../utils/auth");
+const { removeDevicesOf } = require("../db/services/order_alerts");
 const { sendOtpEmail } = require("../utils/mailer");
 const { cleanPhone, cleanAddress, cleanText } = require("../utils/validation");
 
@@ -203,6 +204,7 @@ module.exports = {
       user.email_verified = true; // they proved they own the email
       user.token_version = (user.token_version || 0) + 1; // log out other devices
       await user.save();
+      await removeDevicesOf(email); // they get order notifications again after logging in
       res.json({ message: "Password changed. Log in with your new password." });
     } catch (err) {
       next(err);
