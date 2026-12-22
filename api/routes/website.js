@@ -40,6 +40,7 @@ router.post(ADMIN.PUSH_DEVICES, requireAdmin, website.adminAddPushDevice);
 router.post(ADMIN.PUSH_DEVICE_DELETE, requireAdmin, website.adminRemovePushDevice);
 router.post(ADMIN.PRODUCT_REMOVE_PHOTOS, requireAdmin, website.adminRemoveProductPhotos);
 router.post(ADMIN.UPLOAD_PRESIGN, requireAdmin, website.presignUpload);
+router.post(ADMIN.PHOTO_THUMBS, requireAdmin, website.adminSavePhotoThumb);
 router.get(ADMIN.POSTERS, requireAdmin, posters.adminList);
 router.post(ADMIN.POSTERS, requireAdmin, posters.add);
 router.post(ADMIN.POSTER_ORDER, requireAdmin, posters.reorder); // before POSTER, which would match "order" as an id

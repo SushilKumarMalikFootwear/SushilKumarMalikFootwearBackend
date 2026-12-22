@@ -527,6 +527,8 @@ function toCard(card) {
       slug: c.slug,
       color: c.color,
       image: (first && first.url) || null,
+      // A small copy of the photo for the card; null until the admin app has made one.
+      thumb: (first && first.thumb) || null,
       // A website cut-out: how to draw its podium ({ svg, color, offset }); false for a normal photo.
       podium: (first && first.podium) || false,
       in_stock: c.in_stock,
@@ -583,6 +585,13 @@ function applyPodiums(groups, settings) {
   return groups;
 }
 
+/** Adds each photo's small copy (for cards), where the admin app made one. */
+async function applyThumbs(groups) {
+  const media = groups.flatMap((g) => g.colors.flatMap((c) => c.media)).filter((m) => m.type === "image");
+  const thumbs = await require("./photo_thumbs").thumbsFor(media.map((m) => m.url));
+  for (const m of media) if (thumbs.has(m.url)) m.thumb = thumbs.get(m.url);
+}
+
 async function getCatalog({ fresh = false } = {}) {
   const now = Date.now();
   if (!fresh && cache.groups && now - cache.at < CACHE_MS) return cache.groups;
@@ -590,6 +599,7 @@ async function getCatalog({ fresh = false } = {}) {
   const sales = await loadSalesByProductId(products.map((p) => p.footwear_id).filter(Boolean), now);
   const settings = await require("./website_settings").getSettings();
   const groups = applyPodiums(buildCatalog(products, sales, now), settings);
+  await applyThumbs(groups);
   cache = { at: now, groups, cards: colourCards(groups), categoryPhotos: categoryPhotosFrom(groups, settings) };
   return groups;
 }
@@ -600,18 +610,20 @@ function photoOfProduct(groups, footwearId) {
     for (const c of g.colors) {
       if (!c._skus.includes(footwearId)) continue;
       const first = c.media.find((m) => m.type === "image");
-      return first ? { name: `${c.name} · ${c.color}`, image: first.url, podium: first.podium || false } : null;
+      return first
+        ? { name: `${c.name} · ${c.color}`, image: first.url, thumb: first.thumb || null, podium: first.podium || false }
+        : null;
     }
   }
   return null;
 }
 
-/** The owner's category photos: { "School Shoes": { image, podium } }. Products not on the website are left out. */
+/** The owner's category photos: { "School Shoes": { image, thumb, podium } }. Products not on the website are left out. */
 function categoryPhotosFrom(groups, settings) {
   const result = {};
   for (const { category, footwear_id } of settings.category_photos) {
     const photo = photoOfProduct(groups, footwear_id);
-    if (photo) result[category] = { image: photo.image, podium: photo.podium };
+    if (photo) result[category] = { image: photo.image, thumb: photo.thumb, podium: photo.podium };
   }
   return result;
 }

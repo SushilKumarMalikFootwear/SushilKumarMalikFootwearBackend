@@ -79,6 +79,7 @@ module.exports = {
       PUSH_DEVICE_DELETE: "/admin/push-devices/delete",
       PRODUCT_REMOVE_PHOTOS: "/admin/products/:footwear_id/remove-photos",
       UPLOAD_PRESIGN: "/admin/uploads/presign",
+      PHOTO_THUMBS: "/admin/photo-thumbs",
       POSTERS: "/admin/posters",
       POSTER_ORDER: "/admin/posters/order",
       POSTER: "/admin/posters/:id",

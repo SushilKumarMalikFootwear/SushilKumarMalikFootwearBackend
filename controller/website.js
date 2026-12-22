@@ -2,6 +2,7 @@ const catalog = require("../db/services/website_catalog");
 const orders = require("../db/services/website_orders");
 const alerts = require("../db/services/order_alerts");
 const { removeProductPhotos } = require("../db/services/product_photos");
+const { saveThumb } = require("../db/services/photo_thumbs");
 const cfg = require("../utils/website_config");
 
 module.exports = {
@@ -127,6 +128,20 @@ module.exports = {
       res.json(await removeProductPhotos(req.params.footwear_id));
     } catch (err) {
       if (err.status) return res.status(err.status).json({ message: err.message });
+      next(err);
+    }
+  },
+
+  // POST /admin/photo-thumbs  { url, thumb }
+  // The admin app uploads a small copy of each photo for the website's cards.
+  async adminSavePhotoThumb(req, res, next) {
+    try {
+      if (!(await saveThumb(String(req.body.url || ""), String(req.body.thumb || "")))) {
+        return res.status(400).json({ message: "The photo and its small copy must both be uploaded files." });
+      }
+      catalog.clearCatalogCache();
+      res.json({ ok: true });
+    } catch (err) {
       next(err);
     }
   },

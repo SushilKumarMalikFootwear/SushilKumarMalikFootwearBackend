@@ -551,7 +551,7 @@ test("a category photo is the chosen product's website photo", async () => {
   ] });
   assert.equal(s.category_photos.length, 1);
   assert.equal(s.category_photos[0].photo.image, "https://utfs.io/f/black1.jpg");
-  assert.deepEqual(await shown(), { "men casual": { image: "https://utfs.io/f/black1.jpg", podium: { svg: null, color: null, offset: 0 } } });
+  assert.deepEqual(await shown(), { "men casual": { image: "https://utfs.io/f/black1.jpg", thumb: null, podium: { svg: null, color: null, offset: 0 } } });
 
   // An older admin app that doesn't send the field keeps the choice.
   s = await save({});
@@ -904,4 +904,32 @@ test("removing a product's photos unlinks them and deletes unused UploadThing fi
     global.fetch = realFetch;
     await FootwearModel.deleteMany({ footwear_id: { $in: ["old_a", "old_b"] } });
   }
+});
+
+test("small photo copies for cards: the app saves them, cards get them, they go with their photo", async (t) => {
+  const deleted = fakeUploadThing(t);
+  const u = (key) => `https://utfs.io/f/${key}`;
+  const base = { brand: "Thumb", article: "1", category: "Men Casual", color: "Black", mrp: 500, selling_price: 400, show_on_website: true };
+  await FootwearModel.create([
+    { ...base, footwear_id: "th_a", newImages: [u("th-main.jpg")], pairs_in_stock: pairs({ 6: [1, 0] }) },
+    { ...base, footwear_id: "th_b", article: "2", newImages: [u("th-plain.jpg")], pairs_in_stock: pairs({ 6: [1, 0] }) },
+  ]);
+  t.after(() => FootwearModel.deleteMany({ footwear_id: { $in: ["th_a", "th_b"] } }));
+  const saveThumb = (body, token = adminToken) => call("POST", "/admin/photo-thumbs", body, token);
+
+  assert.equal((await saveThumb({ url: u("th-main.jpg"), thumb: u("th-small.webp") }, customerToken)).status, 401);
+  assert.equal((await saveThumb({ url: "https://example.com/a.jpg", thumb: u("x.webp") })).status, 400);
+  assert.equal((await saveThumb({ url: u("th-main.jpg"), thumb: u("th-main.jpg") })).status, 400);
+  assert.equal((await saveThumb({ url: u("th-main.jpg"), thumb: u("th-small.webp") })).status, 200);
+
+  const cards = (await call("GET", "/public/products?q=thumb")).json.items;
+  const thumbOf = (id) => cards.find((c) => c.colors[0].image.includes(id)).colors[0].thumb;
+  assert.equal(thumbOf("th-main"), u("th-small.webp"));
+  assert.equal(thumbOf("th-plain"), null, "a photo without a copy shows the full photo");
+
+  // Taking the photo off the product deletes its small copy too.
+  const save = await call("POST", "/update_product", { ...base, footwear_id: "th_a", pairs_in_stock: pairs({ 6: [1, 0] }), newImages: [] });
+  assert.equal(save.status, 200);
+  assert.deepEqual(deleted.sort(), ["th-main.jpg", "th-small.webp"]);
+  assert.equal(await require("../db/models/photo_thumb").countDocuments({ key: "th-main.jpg" }), 0);
 });
