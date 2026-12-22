@@ -25,12 +25,14 @@ const SUBJECTS = {
   VERIFY_EMAIL: "Verify your email",
   RESET_PASSWORD: "Reset your password",
   ADMIN_LOGIN: "Admin login code",
+  EMAIL_LOGIN: "Your login code",
 };
 
 const INTROS = {
   VERIFY_EMAIL: "Use this code to verify your email address:",
   RESET_PASSWORD: "Use this code to reset your password:",
   ADMIN_LOGIN: "Use this code to finish logging in to the admin panel:",
+  EMAIL_LOGIN: "Use this code to log in. If you are new, it creates your account:",
 };
 
 async function sendOtpEmail(to, purpose, code) {

@@ -6,7 +6,7 @@ const mongoose = require("../connect");
 const otpSchema = new Schema(
   {
     email: { type: SchemaTypes.String, required: true, lowercase: true, trim: true },
-    purpose: { type: SchemaTypes.String, enum: ["VERIFY_EMAIL", "RESET_PASSWORD", "ADMIN_LOGIN"], required: true },
+    purpose: { type: SchemaTypes.String, enum: ["VERIFY_EMAIL", "RESET_PASSWORD", "ADMIN_LOGIN", "EMAIL_LOGIN"], required: true },
     code_hash: { type: SchemaTypes.String, required: true },
     attempts: { type: SchemaTypes.Number, default: 0 },
     expires_at: { type: SchemaTypes.Date, required: true },

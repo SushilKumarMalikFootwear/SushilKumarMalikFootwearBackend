@@ -65,6 +65,8 @@ module.exports = {
       VERIFY_EMAIL: "/auth/verify-email",
       RESEND_OTP: "/auth/resend-otp",
       LOGIN: "/auth/login",
+      EMAIL_CODE: "/auth/email-code",
+      EMAIL_CODE_VERIFY: "/auth/email-code/verify",
       ADMIN_LOGIN_VERIFY: "/auth/admin/verify-login",
       FORGOT_PASSWORD: "/auth/forgot-password",
       RESET_PASSWORD: "/auth/reset-password",

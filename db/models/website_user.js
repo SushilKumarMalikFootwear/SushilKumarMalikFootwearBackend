@@ -17,7 +17,8 @@ const addressSchema = new Schema(
 const userSchema = new Schema(
   {
     email: { type: SchemaTypes.String, required: true, unique: true, lowercase: true, trim: true },
-    password_hash: { type: SchemaTypes.String, required: true },
+    // Empty for customers who only log in with an email code.
+    password_hash: { type: SchemaTypes.String },
     name: { type: SchemaTypes.String, trim: true },
     phone: { type: SchemaTypes.String, trim: true },
     address: { type: addressSchema },

@@ -441,7 +441,7 @@ function queryCatalog(groups, query = {}) {
   if (query.q) {
     const words = String(query.q).toLowerCase().split(/\s+/).filter(Boolean).slice(0, 6);
     list = list.filter((g) => {
-      const hay = [g.name, g.category, ...g.tags, ...g.colors.map((c) => c.color)].join(" ").toLowerCase();
+      const hay = [g.name, g.group_name, g.category, ...g.tags, ...g.colors.map((c) => c.color)].join(" ").toLowerCase();
       return words.every((w) => hay.includes(w));
     });
   }

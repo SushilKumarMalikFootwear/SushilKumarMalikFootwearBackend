@@ -124,8 +124,17 @@ module.exports = {
     try {
       const email = normEmail(req.body.email);
       const purpose = req.body.purpose;
-      if (!["VERIFY_EMAIL", "RESET_PASSWORD", "ADMIN_LOGIN"].includes(purpose)) {
+      if (!["VERIFY_EMAIL", "RESET_PASSWORD", "ADMIN_LOGIN", "EMAIL_LOGIN"].includes(purpose)) {
         return fail(res, 400, "Unknown code type.");
+      }
+      if (purpose === "EMAIL_LOGIN") {
+        // Same as asking again from the start; new emails have no account yet.
+        if (auth.isAdminEmail(email) || !(await Otp.exists({ email, purpose }))) {
+          return res.json({ message: "If the email is registered, a new code is on its way." });
+        }
+        const sent = await issueOtp(email, purpose);
+        if (!sent) return fail(res, 429, `Please wait ${cfg.OTP_RESEND_SECONDS} seconds before asking again.`);
+        return res.json({ message: "A new code is on its way." });
       }
       const user = await WebsiteUser.findOne({ email });
       // Only send codes that make sense for this account; reply the same either way.
@@ -173,6 +182,39 @@ module.exports = {
       if (!user || !auth.isAdminEmail(email)) return fail(res, 400, "That code is not correct.");
       const error = await consumeOtp(email, "ADMIN_LOGIN", req.body.code);
       if (error) return fail(res, 400, error);
+      loggedIn(res, user);
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  // Log in or sign up with only a code sent to the email; no password needed.
+  // Admins keep password + code, so a mailbox alone never opens the admin side.
+  async emailCode(req, res, next) {
+    try {
+      const email = normEmail(req.body.email);
+      if (!EMAIL_RE.test(email)) return fail(res, 400, "Enter a valid email address.");
+      if (auth.isAdminEmail(email)) {
+        return res.json({ password_required: true, message: "This account logs in with a password." });
+      }
+      const sent = await issueOtp(email, "EMAIL_LOGIN");
+      if (!sent) return fail(res, 429, `Please wait ${cfg.OTP_RESEND_SECONDS} seconds before asking again.`);
+      res.json({ otp_sent: true, message: "We sent a code to your email." });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async emailCodeVerify(req, res, next) {
+    try {
+      const email = normEmail(req.body.email);
+      if (!EMAIL_RE.test(email) || auth.isAdminEmail(email)) return fail(res, 400, "That code is not correct.");
+      const error = await consumeOtp(email, "EMAIL_LOGIN", req.body.code);
+      if (error) return fail(res, 400, error);
+      // The code proves they own the email: log in, or make the account on first use.
+      const user = (await WebsiteUser.findOne({ email })) || new WebsiteUser({ email });
+      user.email_verified = true;
+      await user.save();
       loggedIn(res, user);
     } catch (err) {
       next(err);

@@ -319,6 +319,8 @@ test("names show brand + article without the size range, never the group key", (
   assert.deepEqual(group.colors.map((c) => c.name), ["YASHITA FANCY BELLY-09", "YASHITA FANCY BELLY-07"]);
   assert.equal(group.name, "YASHITA FANCY BELLY-07", "group: the most recently edited product");
   assert.equal(group.group_name, "FANCY BELLY FLAT", "the owner's group name, for the product page");
+  const found = (q) => catalog.queryCatalog(catalog.colourCards([group]), { q }).total;
+  assert.equal(found("belly flat"), 2, "search finds cards by the group name too");
   const name = (brand, article) => catalog.buildCatalog([{ ...make("x", article, "red", 0), brand }])[0].name;
   assert.equal(name("KATS", "BIG BOSS-31 11X1"), "KATS BIG BOSS-31");
   assert.equal(name("AMARON", "GOLA 11X13 L"), "AMARON GOLA");
@@ -392,6 +394,25 @@ test("password reset logs out old tokens", async () => {
   assert.equal(reset.status, 200);
   assert.equal((await call("GET", "/auth/me", null, customerToken)).status, 401);
   assert.equal((await call("POST", "/auth/login", { email, password: "newpassword1" })).status, 200);
+});
+
+test("log in or sign up with only an email code", async () => {
+  const email = "newbie@example.com";
+  assert.equal((await call("POST", "/auth/email-code", { email: "not-an-email" })).status, 400);
+  assert.equal((await call("POST", "/auth/email-code", { email })).json.otp_sent, true);
+  assert.equal((await call("POST", "/auth/email-code", { email })).status, 429, "one code a minute");
+  assert.equal((await call("POST", "/auth/email-code/verify", { email, code: "000000" })).status, 400);
+  const first = await call("POST", "/auth/email-code/verify", { email, code: lastCode(email, "EMAIL_LOGIN") });
+  assert.equal(first.status, 200, "a new email gets an account");
+  assert.equal(first.json.user.email, email);
+  assert.equal((await call("GET", "/auth/me", null, first.json.token)).status, 200);
+  assert.equal((await call("POST", "/auth/login", { email, password: "anything1" })).status, 401, "no password set");
+
+  // Password customers can use a code too; admins must use password + code.
+  assert.equal((await call("POST", "/auth/email-code", { email: "customer@example.com" })).json.otp_sent, true);
+  const again = await call("POST", "/auth/email-code/verify", { email: "customer@example.com", code: lastCode("customer@example.com", "EMAIL_LOGIN") });
+  assert.equal(again.status, 200);
+  assert.equal((await call("POST", "/auth/email-code", { email: ADMIN })).json.password_required, true);
 });
 
 test("admin login needs a code every time; admin manages orders", async () => {

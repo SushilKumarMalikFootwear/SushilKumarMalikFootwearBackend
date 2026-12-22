@@ -25,6 +25,8 @@ router.post(AUTH.SIGNUP, authLimit, authController.signup);
 router.post(AUTH.VERIFY_EMAIL, authLimit, authController.verifyEmail);
 router.post(AUTH.RESEND_OTP, authLimit, authController.resendOtp);
 router.post(AUTH.LOGIN, authLimit, authController.login);
+router.post(AUTH.EMAIL_CODE, authLimit, authController.emailCode);
+router.post(AUTH.EMAIL_CODE_VERIFY, authLimit, authController.emailCodeVerify);
 router.post(AUTH.ADMIN_LOGIN_VERIFY, authLimit, authController.adminVerifyLogin);
 router.post(AUTH.FORGOT_PASSWORD, authLimit, authController.forgotPassword);
 router.post(AUTH.RESET_PASSWORD, authLimit, authController.resetPassword);
